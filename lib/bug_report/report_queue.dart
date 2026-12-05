@@ -129,6 +129,17 @@ class BugReportQueue {
     }
   }
 
+  /// [BT-SEC-VAPT WBC-11] Logout: drop every queued report and screenshot of the signed-out user.
+  Future<void> clearAll() async {
+    if (kIsWeb) {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_webKey);
+      return;
+    }
+    final dir = await _directory();
+    if (await dir.exists()) await dir.delete(recursive: true);
+  }
+
   static String? _idOf(String json) {
     try {
       return ((jsonDecode(json) as Map)['draft'] as Map)['clientReportId']?.toString();

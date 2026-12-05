@@ -1,3 +1,4 @@
+import 'package:buildtrack_mobile/common/utils/csv_safe.dart';
 import 'package:buildtrack_mobile/design/design.dart';
 import 'package:buildtrack_mobile/controller/project_provider.dart';
 import 'package:buildtrack_mobile/models/construction_models.dart';
@@ -2276,7 +2277,7 @@ class _EditProjectScreenState extends State<EditProjectScreen> {
         ]);
       }
     }
-    final csvContent = const ListToCsvConverter().convert(csvRows);
+    final csvContent = const ListToCsvConverter().convert(csvRows.map((r) => r.map(csvSafeValue).toList()).toList()); // [BT-SEC-VAPT WBC-17]
     final filename =
         '${widget.project.name.replaceAll(' ', '_')}_phases_template.csv';
     try {

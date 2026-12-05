@@ -1,3 +1,4 @@
+import 'package:buildtrack_mobile/common/utils/safe_url.dart';
 import 'package:buildtrack_mobile/design/design.dart';
 import 'dart:convert';
 import 'dart:io';
@@ -78,7 +79,12 @@ class _ReceiptViewerScreenState extends State<ReceiptViewerScreen> {
       final normalizedUrl = _normalizeUrl(url);
       if (normalizedUrl.startsWith('http://') ||
           normalizedUrl.startsWith('https://')) {
-        final response = await http.get(Uri.parse(normalizedUrl));
+        // [BT-SEC-VAPT WBC-12] only fetch from https + allow-listed file hosts
+        final trusted = SafeUrl.parseTrusted(normalizedUrl);
+        if (trusted == null) {
+          throw const HttpException('This receipt link is not from a trusted location.');
+        }
+        final response = await http.get(trusted);
         if (response.statusCode != 200) {
           throw HttpException(
             'Failed to download file (Status: ${response.statusCode})',

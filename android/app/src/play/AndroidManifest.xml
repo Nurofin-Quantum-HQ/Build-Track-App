@@ -1,0 +1,12 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <!--
+      [BT-SEC-VAPT WBC-2/WBC-4] Overlay merged into the RELEASE manifest only when the build is made
+      with dart-define PLAY_STORE=true (see android/app/build.gradle.kts). Google Play restricts
+      REQUEST_INSTALL_PACKAGES and forbids self-updating outside Play, so the Play build must not
+      carry it (and the Dart self-updater is switched off by the same define).
+      MANAGE_EXTERNAL_STORAGE is removed defensively in case a library re-adds it.
+    -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" tools:node="remove"/>
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" tools:node="remove"/>
+</manifest>

@@ -465,7 +465,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ),
                 const Spacer(),
                 InkWell(
-                  onTap: () => AppUpdateService.checkAndPrompt(context, forceCheck: true),
+                  onTap: AppUpdateService.enabled ? () => AppUpdateService.checkAndPrompt(context, forceCheck: true) : null, // [BT-SEC-VAPT WBC-2] no self-update in Play builds
                   borderRadius: BorderRadius.circular(6),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
@@ -478,8 +478,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               : 'BUILDTRACK',
                           style: BtText.mono(context),
                         ),
-                        const SizedBox(width: 4),
-                        const Icon(Icons.refresh_rounded, size: 12, color: Bt.ink3),
+                        if (AppUpdateService.enabled) ...[
+                          const SizedBox(width: 4),
+                          const Icon(Icons.refresh_rounded, size: 12, color: Bt.ink3),
+                        ],
                       ],
                     ),
                   ),

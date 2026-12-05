@@ -363,7 +363,8 @@ class _SubscriptionScreenContentState
                 child: Text('Restore Purchases', style: BtText.subhead(context, weight: FontWeight.w500)),
               ),
               // Nothing to cancel on Free.
-              if (sub.isPaid) ...[
+              // [BT-SEC-VAPT WBA-9] Only the account owner (Admin) can cancel; the server refuses others.
+              if (sub.isPaid && UserSession.isAdmin) ...[
                 const Text('·', style: TextStyle(color: Bt.placeholder)),
                 TextButton(
                   onPressed: () => _showCancelDialog(context, sub),
@@ -385,9 +386,10 @@ class _SubscriptionScreenContentState
         Expanded(
           child: BtButton(
             variant: canBuy ? BtButtonVariant.accent : BtButtonVariant.primary,
-            label: canBuy ? '${selected.cta} · ${selected.price}${selected.period.startsWith('/') ? selected.period : ' ${selected.period}'}' : 'Current plan',
+            // [BT-SEC-VAPT WBA-9] Only the account owner (Admin) can buy or change the plan.
+            label: !UserSession.isAdmin ? 'Only the account owner can change the plan' : canBuy ? '${selected.cta} · ${selected.price}${selected.period.startsWith('/') ? selected.period : ' ${selected.period}'}' : 'Current plan',
             loading: sub.isPurchasing,
-            onPressed: (!canBuy || sub.isPurchasing) ? null : () => _onUpgrade(context, sub, selected),
+            onPressed: (!UserSession.isAdmin || !canBuy || sub.isPurchasing) ? null : () => _onUpgrade(context, sub, selected),
           ),
         ),
       ]),

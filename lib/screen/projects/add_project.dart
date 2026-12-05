@@ -1,3 +1,4 @@
+import 'package:buildtrack_mobile/common/utils/csv_safe.dart';
 import 'package:buildtrack_mobile/bug_report/breadcrumbs.dart';
 import 'package:buildtrack_mobile/design/design.dart';
 import 'package:buildtrack_mobile/controller/project_provider.dart';
@@ -1895,7 +1896,7 @@ class _AddProjectScreenState extends State<AddProjectScreen> {
         ]);
       }
     }
-    final csvContent = const ListToCsvConverter().convert(csvRows);
+    final csvContent = const ListToCsvConverter().convert(csvRows.map((r) => r.map(csvSafeValue).toList()).toList()); // [BT-SEC-VAPT WBC-17]
     const filename = 'project_phases_budget_template.csv';
     try {
       await saveAndShareCsv(

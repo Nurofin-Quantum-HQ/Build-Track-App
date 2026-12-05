@@ -1,3 +1,4 @@
+import 'package:buildtrack_mobile/common/utils/csv_safe.dart';
 import 'package:buildtrack_mobile/models/project_model.dart';
 import 'package:buildtrack_mobile/screen/reports/report_sheet.dart';
 import 'package:pdf/pdf.dart';
@@ -340,7 +341,7 @@ class ReportExportHelper {
       }
       
       final escapedRow = rowValues
-          .map((val) => '"${val.replaceAll('"', '""')}"')
+          .map((val) => '"${csvSafeText(val).replaceAll('"', '""')}"') // [BT-SEC-VAPT WBC-17]
           .join(',');
       csvBuffer.writeln(escapedRow);
     }

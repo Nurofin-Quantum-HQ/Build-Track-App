@@ -1,3 +1,4 @@
+import 'package:buildtrack_mobile/common/utils/csv_safe.dart';
 import 'package:buildtrack_mobile/bug_report/breadcrumbs.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -214,7 +215,9 @@ class AiChatReportProvider extends ChangeNotifier {
           csvData.add(rowData);
         }
       }
-      String csvString = const ListToCsvConverter().convert(csvData);
+      // [BT-SEC-VAPT WBC-17] formula-injection guard on every cell
+      final safeCsvData = csvData.map((r) => r.map(csvSafeValue).toList()).toList();
+      String csvString = const ListToCsvConverter().convert(safeCsvData);
       final directory = await getTemporaryDirectory();
       final path =
           '${directory.path}/report_${DateTime.now().millisecondsSinceEpoch}.csv';

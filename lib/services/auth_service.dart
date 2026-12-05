@@ -11,6 +11,7 @@ import 'package:buildtrack_mobile/controller/subscription_provider.dart';
 import 'package:buildtrack_mobile/controller/theme_provider.dart';
 import 'package:buildtrack_mobile/screen/reports/report.dart' show ReportFilterState;
 import 'package:buildtrack_mobile/services/push_notification_service.dart';
+import 'package:buildtrack_mobile/bug_report/report_queue.dart';
 import 'package:http/http.dart' as http;
 import 'package:provider/provider.dart';
 
@@ -92,7 +93,22 @@ class AuthService {
     // Stop pushes for this account on this device (needs the JWT, so before
     // it is deleted). Time-boxed; never throws.
     await PushNotificationService.unregister();
-    await _secure.delete(key: _kTokenKey); // [BT-SEC-05]
+    // [BT-SEC-VAPT WBC-11] Tell the server (clears the web cookie; best effort, time-boxed, never
+    // throws). Plain http on purpose: ApiService would treat a 401 as another session expiry.
+    // Real token revocation needs a backend change, see CROSS-FILE-REQUESTS.md.
+    try {
+      final tok = await getToken();
+      if (tok != null && tok.isNotEmpty) {
+        await http.post(
+          Uri.parse('${ApiService.baseUrl}/auth/logout'),
+          headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer $tok'},
+        ).timeout(const Duration(seconds: 4));
+      }
+    } catch (_) {}
+    await _secure.deleteAll(); // [BT-SEC-05] [BT-SEC-VAPT WBC-11] everything in secure storage, not just the token
+    try {
+      await BugReportQueue().clearAll(); // [BT-SEC-VAPT WBC-11] queued reports + their screenshots
+    } catch (_) {}
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove('token');       // clear any pre-migration plaintext token
     await prefs.remove('jwt_token');

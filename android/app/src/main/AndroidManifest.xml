@@ -2,20 +2,22 @@
 
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
-    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/>
-    <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED"/>
-    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"
-        android:maxSdkVersion="32"/>
-    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"
-        android:maxSdkVersion="29"/>
-    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE"/>
+    <!-- [BT-SEC-VAPT WBC-4] Android 13+ runtime notification permission (FCM / local notifications). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <!-- [BT-SEC-VAPT WBC-4] Removed: MANAGE_EXTERNAL_STORAGE, READ/WRITE_EXTERNAL_STORAGE, READ_MEDIA_*
+         (files are only read through the system picker / written to app-private temp dirs and shared
+         via the share sheet) and requestLegacyExternalStorage. -->
+    <!-- [BT-SEC-VAPT WBC-2] Needed ONLY by the sideload self-updater. The Play build
+         (dart-define PLAY_STORE=true) strips it via android/app/src/play/AndroidManifest.xml. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
 
     <application
         android:label="buildtrack_mobile"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
-        android:requestLegacyExternalStorage="true">
+        android:allowBackup="false"
+        android:fullBackupContent="@xml/backup_rules"
+        android:dataExtractionRules="@xml/data_extraction_rules">
 
         <activity
             android:name=".MainActivity"
@@ -26,13 +28,12 @@
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
             android:hardwareAccelerated="true"
             android:windowSoftInputMode="adjustResize">
-            <!-- Add this intent-filter inside your existing <activity> tag -->
-        <intent-filter>
-            <action android:name="android.intent.action.VIEW" />
-            <category android:name="android.intent.category.DEFAULT" />
-            <category android:name="android.intent.category.BROWSABLE" />
-            <data android:scheme="buildtrack" android:host="payment" />
-        </intent-filter>
+            <!-- [BT-SEC-VAPT WBC-7] The exported buildtrack://payment intent-filter was removed: the AirPay
+                 return is intercepted inside the payment WebView and nothing consumes an OS deep link.
+                 Flutter's automatic deep-link -> Navigator route push is also turned off below. -->
+            <meta-data
+              android:name="flutter_deeplinking_enabled"
+              android:value="false"/>
 
             <meta-data
               android:name="io.flutter.embedding.android.NormalTheme"

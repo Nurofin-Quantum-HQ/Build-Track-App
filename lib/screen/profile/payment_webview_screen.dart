@@ -1,3 +1,4 @@
+import 'dart:convert' show HtmlEscape, HtmlEscapeMode;
 import 'package:buildtrack_mobile/design/design.dart';
 import 'package:buildtrack_mobile/controller/subscription_provider.dart';
 import 'package:flutter/material.dart';
@@ -13,6 +14,21 @@ class PaymentWebViewScreen extends StatefulWidget {
 }
 
 class _PaymentWebViewScreenState extends State<PaymentWebViewScreen> with WidgetsBindingObserver {
+  // [BT-SEC-VAPT WBC-8] Navigation allow-list. Hosts are compared exactly (or as a
+  // `*.airpay.co.in` sub-domain), never with String.contains().
+  static const _ownApiHost = 'buildtrack-api.nurofin.com';
+  static const _ownWebHost = 'buildtrack.nurofin.com';
+  static const _airpayDomain = 'airpay.co.in';
+  // Custom schemes the payment page may hand over to a UPI app (one launch only).
+  static const _externalPaymentSchemes = {'upi', 'gpay', 'phonepe', 'paytmmp', 'paytm'};
+  static final _formFieldName = RegExp(r'^[A-Za-z0-9_.\-\[\]]{1,64}$');
+  static const _attrEscape = HtmlEscape(HtmlEscapeMode.attribute);
+
+  static bool _isAirpayHost(String host) =>
+      host == _airpayDomain || host.endsWith('.$_airpayDomain');
+
+
+
   late final WebViewController _controller;
   bool _isLoading = true;
   bool _isVerifying = false;
@@ -38,20 +54,26 @@ class _PaymentWebViewScreenState extends State<PaymentWebViewScreen> with Widget
           },
           onNavigationRequest: (NavigationRequest request) {
             final url = request.url;
-            
-            if (url.startsWith('buildtrack://payment/')) {
-              final isSuccess = url.contains('/success');
+            final uri = Uri.tryParse(url);
+            if (uri == null) return NavigationDecision.prevent;
+
+            // Return from the payment (in-WebView interception; no OS deep link is registered).
+            if (uri.scheme == 'buildtrack' && uri.host == 'payment') {
+              final isSuccess = uri.path.contains('/success');
               _handlePaymentReturn(isSuccess);
               return NavigationDecision.prevent;
             }
-            if (url.startsWith('https://buildtrack.nurofin.com/subscription')) {
-              final uri = Uri.parse(url);
+            // [BT-SEC-VAPT WBC-8] exact host + path, not url.contains().
+            if (uri.scheme == 'https' && uri.host == _ownWebHost && uri.path.startsWith('/subscription')) {
               final status = uri.queryParameters['status'];
               final mayBeSuccess = status == 'success' || status == 'pending';
               _handlePaymentReturn(mayBeSuccess);
               return NavigationDecision.prevent;
             }
-            if (url.contains('/api/subscriptions/callback') || url.contains('/api/subscriptions/browser-return')) {
+            if (uri.scheme == 'https' &&
+                uri.host == _ownApiHost &&
+                (uri.path.startsWith('/api/subscriptions/callback') ||
+                    uri.path.startsWith('/api/subscriptions/browser-return'))) {
               return NavigationDecision.navigate;
             }
 
@@ -59,30 +81,40 @@ class _PaymentWebViewScreenState extends State<PaymentWebViewScreen> with Widget
             // strictly BLOCK all further external intents AND page re-navigations within AirPay
             // so AirPay cannot fire secondary fallback intents into Google Pay!
             if (_hasLaunchedExternalApp || _isVerifying) {
-              debugPrint('Blocked duplicate navigation after payment app launched: $url');
+              debugPrint('Blocked duplicate navigation after payment app launched');
               return NavigationDecision.prevent;
             }
-            
-            // Intercept Google Pay and other UPI Apps (Android Intent or custom scheme)
-            if (url.startsWith('intent://') ||
-                url.startsWith('upi://') ||
-                url.startsWith('gpay://') ||
-                url.startsWith('phonepe://') ||
-                url.startsWith('paytm://') ||
-                (!url.startsWith('http://') && !url.startsWith('https://') && !url.startsWith('about:'))) {
+
+            // Intercept Google Pay and other UPI Apps (Android Intent or custom scheme),
+            // but only the UPI-app schemes. Anything else (tel:, market:, sms:, file:, ...) is dropped.
+            if (uri.scheme == 'intent' || _externalPaymentSchemes.contains(uri.scheme)) {
               _hasLaunchedExternalApp = true;
               _launchExternalUrl(url);
               return NavigationDecision.prevent;
             }
-            
-            return NavigationDecision.navigate;
+
+            if (url.startsWith('about:')) return NavigationDecision.navigate;
+            // [BT-SEC-VAPT WBC-8] Card payments redirect the WHOLE page to the issuing bank's
+            // 3-D Secure / net-banking page (any bank host), so any https page must stay allowed
+            // or real payments break. What we block is everything that is not https
+            // (http:, file:, data:, javascript:, tel:, market:, ...).
+            if (uri.scheme == 'https') return NavigationDecision.navigate;
+
+            debugPrint('Blocked non-https navigation in payment page');
+            return NavigationDecision.prevent;
           },
         ),
       )
-      ..loadHtmlString(
-        _buildPaymentHtml(),
-        baseUrl: 'https://buildtrack.nurofin.com/',
-      );
+      ;
+    final html = _buildPaymentHtml();
+    if (html == null) {
+      // Refuse to post payment data anywhere but AirPay.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) Navigator.of(context).pop(false);
+      });
+    } else {
+      _controller.loadHtmlString(html, baseUrl: 'https://$_ownWebHost/');
+    }
   }
 
   @override
@@ -101,26 +133,27 @@ class _PaymentWebViewScreenState extends State<PaymentWebViewScreen> with Widget
     }
   }
 
-  String _buildPaymentHtml() {
+  /// Returns null when the payment parameters are not safe to post (no https AirPay host).
+  String? _buildPaymentHtml() {
     final p = widget.paymentParams;
     final airpayUrl = p['airpayUrl']?.toString() ?? '';
+    // [BT-SEC-VAPT WBC-8] The form is only ever posted to https://*.airpay.co.in.
+    final target = Uri.tryParse(airpayUrl);
+    if (target == null || target.scheme != 'https' || !_isAirpayHost(target.host)) {
+      return null;
+    }
     final StringBuffer inputFields = StringBuffer();
-    
+
     p.forEach((key, value) {
       if (key != 'airpayUrl') {
-        final safeValue = value
-            .toString()
-            .replaceAll('&', '&amp;')
-            .replaceAll('"', '&quot;')
-            .replaceAll("'", '&#39;')
-            .replaceAll('<', '&lt;')
-            .replaceAll('>', '&gt;');
+        final name = key.toString();
+        if (!_formFieldName.hasMatch(name)) return; // never emit an unexpected attribute name
         inputFields.write(
-          '<input type="hidden" name="$key" value="$safeValue" />\n',
+          '<input type="hidden" name="${_attrEscape.convert(name)}" value="${_attrEscape.convert(value.toString())}" />\n',
         );
       }
     });
-    
+
     return '''
 <!DOCTYPE html>
 <html>
@@ -146,7 +179,7 @@ class _PaymentWebViewScreenState extends State<PaymentWebViewScreen> with Widget
   <body onload="document.getElementById('payForm').submit()">
     <div class="loader"></div>
     <p>Connecting to secure payment...</p>
-    <form id="payForm" method="POST" action="$airpayUrl">
+    <form id="payForm" method="POST" action="${_attrEscape.convert(airpayUrl)}">
       $inputFields
     </form>
   </body>
@@ -179,9 +212,11 @@ class _PaymentWebViewScreenState extends State<PaymentWebViewScreen> with Widget
 
     try {
       final uri = Uri.parse(launchableUrl);
+      // [BT-SEC-VAPT WBC-8] only UPI-app schemes ever leave the WebView.
+      if (!_externalPaymentSchemes.contains(uri.scheme)) return;
       await launchUrl(uri, mode: LaunchMode.externalNonBrowserApplication);
     } catch (e) {
-      debugPrint('Error launching external URL $launchableUrl: $e');
+      debugPrint('Error launching external payment URL');
     }
   }
 

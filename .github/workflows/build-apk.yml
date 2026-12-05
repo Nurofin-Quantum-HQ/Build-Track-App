@@ -28,17 +28,51 @@ jobs:
       - run: yes | flutter doctor --android-licenses
       
       - run: flutter pub get
+
+      # [BT-SEC-VAPT WBC-1/WBL-2] The upload keystore is NOT in the repo. It is restored here from
+      # GitHub encrypted secrets (Settings > Secrets and variables > Actions). Required secrets:
+      #   ANDROID_KEYSTORE_BASE64   base64 of the .jks file   (base64 -i upload-keystore.jks | pbcopy)
+      #   ANDROID_KEYSTORE_PASSWORD keystore password
+      #   ANDROID_KEY_ALIAS         key alias
+      #   ANDROID_KEY_PASSWORD      key password
+      - name: Restore release signing key from secrets
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          for v in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [ -z "${!v}" ]; then echo "::error::Missing GitHub secret $v - refusing to build an unsigned/debug-signed release"; exit 1; fi
+          done
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload-keystore.jks"
+          {
+            echo "storeFile=$RUNNER_TEMP/upload-keystore.jks"
+            echo "storePassword=$ANDROID_KEYSTORE_PASSWORD"
+            echo "keyAlias=$ANDROID_KEY_ALIAS"
+            echo "keyPassword=$ANDROID_KEY_PASSWORD"
+          } > android/key.properties
+
+      # Sideload APK: the self-updater stays enabled (default). Play Store builds are made separately
+      # with: flutter build appbundle --release --dart-define=PLAY_STORE=true
       - name: Build Flutter APK
         run: flutter build apk --release --build-number=${{ github.run_number }}
+
+      - name: Remove signing material
+        if: always()
+        run: rm -f android/key.properties "$RUNNER_TEMP/upload-keystore.jks"
       
       - name: Generate Version Metadata
         run: |
           VERSION=$(grep '^version:' pubspec.yaml | sed 's/version: //' | cut -d '+' -f 1 | tr -d '[:space:]')
+          # [BT-SEC-VAPT WBC-2] the app refuses to install an update whose SHA-256 is not listed here
+          SHA256=$(sha256sum build/app/outputs/flutter-apk/app-release.apk | cut -d ' ' -f 1)
           cat <<EOF > version.json
           {
             "version": "$VERSION",
             "buildNumber": ${{ github.run_number }},
             "downloadUrl": "https://github.com/Nurofin-Quantum-HQ/Build-Track-App/releases/latest/download/app-release.apk",
+            "sha256": "$SHA256",
             "releaseNotes": "Latest updates and enhancements for BuildTrack.",
             "forceUpdate": false,
             "publishedAt": "$(date -u +%Y-%m-%dT%H:%M:%SZ)"

@@ -1,3 +1,4 @@
+import 'package:buildtrack_mobile/common/utils/safe_url.dart';
 import 'package:buildtrack_mobile/bug_report/breadcrumbs.dart';
 import 'package:buildtrack_mobile/common/widgets/record_payment_sheet.dart';
 import 'package:buildtrack_mobile/common/tour_targets.dart';
@@ -4639,8 +4640,9 @@ class _PaymentHistorySectionState extends State<_PaymentHistorySection> {
                       child: GestureDetector(
                         behavior: HitTestBehavior.opaque,
                         onTap: () async {
-                          final uri = Uri.parse(receipt);
-                          if (await canLaunchUrl(uri)) {
+                          // [BT-SEC-VAPT WBC-12] https + allow-listed file host only
+                          final uri = SafeUrl.parseTrusted(receipt);
+                          if (uri != null && await canLaunchUrl(uri)) {
                             await launchUrl(uri);
                           }
                         },

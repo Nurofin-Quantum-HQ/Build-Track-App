@@ -47,6 +47,7 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
     try {
       final file = await AppUpdateService.downloadApk(
         widget.info.downloadUrl,
+        expectedSha256: widget.info.sha256,
         onProgress: (progress, received, total) {
           if (!mounted) return;
           setState(() {
@@ -87,7 +88,7 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
   }
 
   Future<void> _install(File file) async {
-    final success = await AppUpdateService.installApk(file);
+    final success = await AppUpdateService.installApk(file, expectedSha256: widget.info.sha256);
     if (!success && mounted) {
       // In case installer did not trigger or user needs to tap again
       setState(() {

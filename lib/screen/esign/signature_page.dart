@@ -42,7 +42,8 @@ class _SignaturePageState extends State<SignaturePage> {
   }
   Future<void> _fetchTransaction() async {
     try {
-      final response = await http.get(Uri.parse('${ApiConfig.baseUrl}/esign/details/${widget.token}'));
+      // [BT-SEC-VAPT WBC-7] token is encoded so '../' can't reach other API paths
+      final response = await http.get(Uri.parse('${ApiConfig.baseUrl}/esign/details/${Uri.encodeComponent(widget.token)}'));
       if (!mounted) return;
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);

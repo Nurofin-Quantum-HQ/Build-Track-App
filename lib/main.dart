@@ -41,6 +41,7 @@ import 'package:buildtrack_mobile/screen/manual_voice_entry/updated_progress.dar
 import 'dart:async';
 import 'package:buildtrack_mobile/services/api_service.dart';
 import 'package:buildtrack_mobile/screen/esign/signature_page.dart';
+import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:flutter/material.dart';
 import 'package:buildtrack_mobile/design/design.dart';
 import 'package:provider/provider.dart';
@@ -64,11 +65,22 @@ import 'package:buildtrack_mobile/bug_report/screen_tracker.dart';
 
 @pragma('vm:entry-point')
 Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
+  _silenceReleaseLogs();
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
   debugPrint("Handling a background message: ${message.messageId}");
 }
 
+/// [BT-SEC-VAPT WBC-9] debugPrint writes to logcat even in release builds. In release it becomes a
+/// no-op so API responses / session metadata logged by any of the ~640 debugPrint call sites never
+/// reach `adb logcat`. Debug and profile builds are unchanged.
+void _silenceReleaseLogs() {
+  if (kReleaseMode) {
+    debugPrint = (String? message, {int? wrapWidth}) {};
+  }
+}
+
 void main() {
+  _silenceReleaseLogs();
   runZonedGuarded(
     () async {
       debugPrint('App Started');

@@ -1,3 +1,4 @@
+import 'package:buildtrack_mobile/common/utils/safe_url.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'package:open_filex/open_filex.dart';
@@ -22,8 +23,9 @@ Future<void> openDocumentPlatform({
     }
   }
 
-  if (doc.startsWith('http')) {
-    final uri = Uri.parse(doc);
+  // [BT-SEC-VAPT WBC-12] https + allow-listed file host only
+  final uri = SafeUrl.parseTrusted(doc);
+  if (uri != null) {
     if (await canLaunchUrl(uri)) {
       await launchUrl(uri, mode: LaunchMode.externalApplication);
     }

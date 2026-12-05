@@ -569,9 +569,9 @@ class _CreateWorkspaceScreenState extends State<CreateWorkspaceScreen> {
       );
       return;
     }
-    if (pass.length < 6) {
+    if (pass.length < 8) { // [BT-SEC-VAPT WBL-21] server requires 8
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Password must be at least 6 characters')),
+        const SnackBar(content: Text('Password must be at least 8 characters')),
       );
       return;
     }
