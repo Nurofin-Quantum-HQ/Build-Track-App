@@ -5,7 +5,23 @@ on:
       - main
   workflow_dispatch:
 jobs:
+  test:
+    name: Flutter Security & Regression Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          flutter-version: '3.41.9'
+
+      - run: flutter pub get
+
+      - run: flutter test test/vapt_client_hardening_test.dart test/bug_report/
+
   build:
+    needs: test
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -45,7 +61,7 @@ jobs:
           for v in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
             if [ -z "${!v}" ]; then echo "::error::Missing GitHub secret $v - refusing to build an unsigned/debug-signed release"; exit 1; fi
           done
-          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload-keystore.jks"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "$RUNNER_TEMP/upload-keystore.jks"
           {
             echo "storeFile=$RUNNER_TEMP/upload-keystore.jks"
             echo "storePassword=$ANDROID_KEYSTORE_PASSWORD"
