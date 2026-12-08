@@ -9,6 +9,7 @@ import 'package:buildtrack_mobile/models/project_model.dart';
 import 'package:buildtrack_mobile/controller/inventory_provider.dart';
 import 'package:buildtrack_mobile/models/inventory_model.dart';
 import 'package:flutter/material.dart';
+import 'package:buildtrack_mobile/common/widgets/scoped_showcase.dart';
 import 'package:showcaseview/showcaseview.dart';
 import 'package:buildtrack_mobile/controller/user_session.dart';
 import 'package:buildtrack_mobile/controller/role_manager.dart';
@@ -18,11 +19,11 @@ import 'package:provider/provider.dart';
 
 class InventoryScreen extends StatelessWidget {
   InventoryScreen({super.key});
-  final GlobalKey<ShowCaseWidgetState> _showcaseKey = GlobalKey<ShowCaseWidgetState>();
+  final GlobalKey<ScopedShowcaseState> _showcaseKey = GlobalKey<ScopedShowcaseState>();
 
   @override
   Widget build(BuildContext context) {
-    return ShowCaseWidget(
+    return ScopedShowcase(
       key: _showcaseKey,
       globalTooltipActions: [
         TooltipActionButton(
@@ -81,7 +82,7 @@ class _InventoryScreenContentState extends State<_InventoryScreenContent> {
       if (!UserSession.hasSkippedTour && !UserSession.visitedModules.contains('InventoryScreen')) {
         Future.delayed(const Duration(seconds: 1), () {
           if (mounted) {
-            ShowCaseWidget.of(context).startShowCase([
+            ScopedShowcase.of(context).startShowCase([
               ShowcaseKeys.inventoryProjectContext,
               ShowcaseKeys.inventoryFilters,
               ShowcaseKeys.inventoryAdd,
@@ -516,7 +517,7 @@ class _InventoryScreenContentState extends State<_InventoryScreenContent> {
                         color: Bt.bone,
                         background: Colors.white.withValues(alpha: .09),
                         onTap: () {
-                          ShowCaseWidget.of(context).startShowCase([
+                          ScopedShowcase.of(context).startShowCase([
                             ShowcaseKeys.inventoryProjectContext,
                             ShowcaseKeys.inventoryFilters,
                             ShowcaseKeys.inventoryAdd,

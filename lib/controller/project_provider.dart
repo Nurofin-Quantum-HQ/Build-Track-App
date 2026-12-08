@@ -1056,7 +1056,7 @@ class ProjectProvider extends ChangeNotifier {
           .activities
           .firstWhere((a) => a.id == activityId);
       var response = await ApiService.put('/projects/$projectId/activities/$activityId', {
-        if (foundPhaseId != null) 'phaseId': foundPhaseId,
+        'phaseId': ?foundPhaseId,
         'completed': newCompletedStatus,
         if (newCompletedStatus && stampedDate != null) 'completedAt': stampedDate.toUtc().toIso8601String(),
         if (newCompletedStatus && notes != null) 'notes': notes,

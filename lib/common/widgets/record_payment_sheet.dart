@@ -573,9 +573,8 @@ Future<bool> showRecordPaymentSheet(
                                       'paidAmount': amount,
                                       'notes': notesCtrl.text.trim().isEmpty && isLoan ? 'Loan received' : notesCtrl.text.trim(),
                                       if (canChooseSource && isInflow) 'ledgerCategory': isLoan ? 'loan_received' : 'client_payment',
-                                      if (newReceiptDataUri != null) 'paymentReceipt': newReceiptDataUri,
-                                      if (newReceiptDataUri != null) 'receiptImage': newReceiptDataUri,
-                                      if (base64Image != null) 'receiptImage': base64Image,
+                                      'paymentReceipt': ?newReceiptDataUri,
+                                      'receiptImage': ?(base64Image ?? newReceiptDataUri),
                                       // Only send `attachments` when we know the real list —
                                       // otherwise the server keeps what it has (never wipe it).
                                       if (base64Image == null && newReceiptDataUri == null && editingTx != null && knowsAttachments)

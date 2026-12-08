@@ -990,9 +990,7 @@ class _AiVoiceEntryScreenState extends State<AiVoiceEntryScreen>
           for (final a in p.activities) {
             if (t.contains(a.name.toLowerCase())) {
               data.activity = a.name;
-              if (data.phase == null) {
-                data.phase = p.phaseName;
-              }
+              data.phase ??= p.phaseName;
               break;
             }
           }

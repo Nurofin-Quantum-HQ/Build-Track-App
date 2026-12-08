@@ -7,6 +7,7 @@ import 'package:buildtrack_mobile/models/project_model.dart';
 import 'package:buildtrack_mobile/models/construction_models.dart';
 import 'package:buildtrack_mobile/controller/project_provider.dart';
 import 'package:provider/provider.dart';
+import 'package:buildtrack_mobile/common/widgets/scoped_showcase.dart';
 import 'package:showcaseview/showcaseview.dart';
 import 'package:buildtrack_mobile/controller/user_session.dart';
 
@@ -16,7 +17,7 @@ class AssignTaskScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ShowCaseWidget(
+    return ScopedShowcase(
       globalTooltipActions: [TooltipActionButton(type: TooltipDefaultActionType.skip, backgroundColor: Colors.transparent, textStyle: TextStyle(color: Colors.white70, fontWeight: FontWeight.bold)), TooltipActionButton(type: TooltipDefaultActionType.next, backgroundColor: AppColors.primary, textStyle: TextStyle(color: Colors.white, fontWeight: FontWeight.bold))], 
       enableAutoScroll: true,
       onFinish: () => UserSession.markModuleVisited('AssignTaskScreen'),
@@ -71,7 +72,7 @@ class _AssignTaskScreenContentState extends State<_AssignTaskScreenContent> {
     // the Home/Reports context behind this screen).
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!UserSession.hasSkippedTour && !UserSession.visitedModules.contains('AssignTaskScreen')) {
-        ShowCaseWidget.of(context).startShowCase([_helpKey]);
+        ScopedShowcase.of(context).startShowCase([_helpKey]);
       }
     });
   }
@@ -177,6 +178,7 @@ class _AssignTaskScreenContentState extends State<_AssignTaskScreenContent> {
         });
       }
     } catch (e) {
+      debugPrint('Error fetching assignable users: $e');
     }
   }
   String? _derivePhaseId(String? phaseName) {
@@ -421,7 +423,7 @@ class _AssignTaskScreenContentState extends State<_AssignTaskScreenContent> {
             semantic: 'Help',
             color: Bt.ink2,
             onTap: () {
-              ShowCaseWidget.of(context).startShowCase([_helpKey]);
+              ScopedShowcase.of(context).startShowCase([_helpKey]);
             },
           ),
         ),

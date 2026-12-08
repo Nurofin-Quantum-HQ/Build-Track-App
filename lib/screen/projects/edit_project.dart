@@ -45,7 +45,6 @@ class _EditProjectScreenState extends State<EditProjectScreen> {
   final List<String> _documentNames = [];
   String? _currentPhotoUrl;
   Uint8List? _newPhotoBytes;
-  String? _newPhotoPath;
   String? _newPhotoDataUri;
   bool _removePhoto = false;
   final _customStageNameCtrl = TextEditingController();
@@ -283,7 +282,6 @@ class _EditProjectScreenState extends State<EditProjectScreen> {
     _scopeCtrl.text = p.scope ?? '';
     _currentPhotoUrl = p.photo;
     _newPhotoBytes = null;
-    _newPhotoPath = null;
     _newPhotoDataUri = null;
     _removePhoto = false;
     _documents.clear();
@@ -598,7 +596,6 @@ class _EditProjectScreenState extends State<EditProjectScreen> {
       setState(() {
         _removePhoto = true;
         _newPhotoBytes = null;
-        _newPhotoPath = null;
         _newPhotoDataUri = null;
       });
       return;
@@ -617,7 +614,6 @@ class _EditProjectScreenState extends State<EditProjectScreen> {
       final mime = (ext == 'png') ? 'image/png' : (ext == 'webp' ? 'image/webp' : 'image/jpeg');
       setState(() {
         _newPhotoBytes = bytes;
-        _newPhotoPath = picked.path;
         _newPhotoDataUri = 'data:$mime;base64,${base64Encode(bytes)}';
         _removePhoto = false;
       });
@@ -660,7 +656,7 @@ class _EditProjectScreenState extends State<EditProjectScreen> {
                             ? _currentPhotoUrl!
                             : '${ApiService.baseUrl.replaceAll('/api', '')}$_currentPhotoUrl',
                         fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) => const Center(
+                        errorBuilder: (_, _, _) => const Center(
                           child: Icon(Icons.broken_image_outlined, size: 32, color: Bt.ink2),
                         ),
                       ),

@@ -6,6 +6,7 @@ import 'package:buildtrack_mobile/screen/profile/payment_webview_screen.dart';
 import 'package:buildtrack_mobile/services/billing_service.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:buildtrack_mobile/common/widgets/scoped_showcase.dart';
 import 'package:showcaseview/showcaseview.dart';
 import 'package:buildtrack_mobile/controller/user_session.dart';
 
@@ -152,7 +153,7 @@ class SubscriptionScreen extends StatelessWidget {
   const SubscriptionScreen({super.key});
   @override
   Widget build(BuildContext context) {
-    return ShowCaseWidget(
+    return ScopedShowcase(
       globalTooltipActions: [
         TooltipActionButton(
           type: TooltipDefaultActionType.skip,
@@ -196,7 +197,7 @@ class _SubscriptionScreenContentState
       context.read<SubscriptionProvider>().refreshFromNetwork();
       if (!UserSession.hasSkippedTour &&
           !UserSession.visitedModules.contains('subscription')) {
-        ShowCaseWidget.of(context).startShowCase([_plansKey, _ctaKey]);
+        ScopedShowcase.of(context).startShowCase([_plansKey, _ctaKey]);
       }
     });
   }
@@ -239,7 +240,7 @@ class _SubscriptionScreenContentState
                     size: 20,
                     color: Bt.bone,
                     background: glass,
-                    onTap: () => ShowCaseWidget.of(context).startShowCase([_plansKey, _ctaKey]),
+                    onTap: () => ScopedShowcase.of(context).startShowCase([_plansKey, _ctaKey]),
                   ),
                 ),
               ),
@@ -324,7 +325,7 @@ class _SubscriptionScreenContentState
                   ),
                   Switch.adaptive(
                     value: _isAutoPay,
-                    activeColor: bt.accent,
+                    activeThumbColor: bt.accent,
                     onChanged: (val) => setState(() => _isAutoPay = val),
                   ),
                 ],

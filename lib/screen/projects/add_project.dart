@@ -36,7 +36,6 @@ class _AddProjectScreenState extends State<AddProjectScreen> {
   final _contactCtrl = TextEditingController();
   final _scopeCtrl = TextEditingController();
   Uint8List? _sitePhotoBytes;
-  String? _sitePhotoPath;
   String? _sitePhotoDataUri;
   final List<String> _documents = [];
   final List<String> _documentNames = [];
@@ -267,7 +266,6 @@ class _AddProjectScreenState extends State<AddProjectScreen> {
     if (choice == 'remove') {
       setState(() {
         _sitePhotoBytes = null;
-        _sitePhotoPath = null;
         _sitePhotoDataUri = null;
       });
       return;
@@ -286,7 +284,6 @@ class _AddProjectScreenState extends State<AddProjectScreen> {
       final mime = (ext == 'png') ? 'image/png' : (ext == 'webp' ? 'image/webp' : 'image/jpeg');
       setState(() {
         _sitePhotoBytes = bytes;
-        _sitePhotoPath = picked.path;
         _sitePhotoDataUri = 'data:$mime;base64,${base64Encode(bytes)}';
       });
     } catch (e) {

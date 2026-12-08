@@ -93,7 +93,7 @@ class ScreenTracker extends NavigatorObserver {
   // ── widget type name of an unnamed page ───────────────────────────────
 
   static const Set<String> _wrappers = {
-    'Builder', 'StatefulBuilder', 'Consumer', 'Selector', 'Consumer2', 'ShowCaseWidget', 'Showcase', 'Material', 'Scaffold',
+    'Builder', 'StatefulBuilder', 'Consumer', 'Selector', 'Consumer2', 'ScopedShowcase', 'ShowCaseWidget', 'Showcase', 'Material', 'Scaffold',
     'AnnotatedRegion', 'SafeArea', 'Padding', 'Container', 'Center', 'Column', 'Row', 'Expanded', 'Stack', 'ListView', 'GestureDetector',
     'RepaintBoundary', 'Semantics', 'Focus', 'FocusScope', 'PopScope', 'Theme', 'Directionality', 'Overlay',
   };

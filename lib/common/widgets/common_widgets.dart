@@ -15,7 +15,7 @@ class AppTopBar extends StatelessWidget {
   final VoidCallback? onLeftTap;
   final Widget? rightWidget;
   final bool isSubScreen;
-  AppTopBar({
+  const AppTopBar({
     super.key,
     required this.title,
     this.titleWidget,
@@ -58,7 +58,7 @@ class AppTopBar extends StatelessWidget {
 /// Home · Projects · + (log sheet) · Insights · Reports.
 /// Inbox moved to the bell on Home (approvals live on Home too).
 class AppBottomNav extends StatelessWidget {
-  AppBottomNav({super.key});
+  const AppBottomNav({super.key});
 
   /// The route this dock is drawn on. A screen with the dock opened with
   /// `pushNamed` (`/add-entry`, `/inventory`, …) never called `markCurrent`,

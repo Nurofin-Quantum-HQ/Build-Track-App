@@ -320,7 +320,7 @@ class AppSectionHeader extends StatelessWidget {
   }
 }
 class AppDivider extends StatelessWidget {
-  AppDivider({super.key, this.verticalPadding = AppTheme.spacingMd});
+  const AppDivider({super.key, this.verticalPadding = AppTheme.spacingMd});
   final double verticalPadding;
   @override
   Widget build(BuildContext context) {
@@ -331,7 +331,7 @@ class AppDivider extends StatelessWidget {
   }
 }
 class AppProgressBar extends StatelessWidget {
-  AppProgressBar({
+  const AppProgressBar({
     super.key,
     required this.label,
     required this.percent,

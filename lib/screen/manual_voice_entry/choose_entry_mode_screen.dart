@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import 'package:buildtrack_mobile/controller/project_provider.dart';
 import 'package:buildtrack_mobile/controller/user_session.dart';
 import 'package:buildtrack_mobile/controller/showcase_keys.dart';
+import 'package:buildtrack_mobile/common/widgets/scoped_showcase.dart';
 import 'package:showcaseview/showcaseview.dart';
 class ChooseEntryModeScreen extends StatefulWidget {
   const ChooseEntryModeScreen({super.key});
@@ -91,13 +92,13 @@ class _ChooseEntryModeScreenState extends State<ChooseEntryModeScreen> {
       '—';
   void _startTour(BuildContext context) {
     if (!UserSession.hasSkippedTour && !UserSession.visitedModules.contains('AddEntryMode')) {
-      ShowCaseWidget.of(context).startShowCase([ShowcaseKeys.addEntryVoiceTab, ShowcaseKeys.addEntryManualTab]);
+      ScopedShowcase.of(context).startShowCase([ShowcaseKeys.addEntryVoiceTab, ShowcaseKeys.addEntryManualTab]);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return ShowCaseWidget(
+    return ScopedShowcase(
       globalTooltipActions: [TooltipActionButton(type: TooltipDefaultActionType.skip, backgroundColor: Colors.transparent, textStyle: TextStyle(color: Colors.white70, fontWeight: FontWeight.bold)), TooltipActionButton(type: TooltipDefaultActionType.next, backgroundColor: AppColors.primary, textStyle: TextStyle(color: Colors.white, fontWeight: FontWeight.bold))], 
       enableAutoScroll: true,
       onFinish: () => UserSession.markModuleVisited('AddEntryMode'),

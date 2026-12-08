@@ -10,17 +10,18 @@ import 'package:buildtrack_mobile/controller/inventory_provider.dart';
 import 'package:buildtrack_mobile/controller/role_manager.dart';
 import 'package:buildtrack_mobile/screen/reports/csv_import_helper.dart';
 import 'package:flutter/material.dart';
+import 'package:buildtrack_mobile/common/widgets/scoped_showcase.dart';
 import 'package:showcaseview/showcaseview.dart';
 import 'package:buildtrack_mobile/controller/user_session.dart';
 import 'package:buildtrack_mobile/controller/showcase_keys.dart';
 
 class AddEntryScreen extends StatelessWidget {
   AddEntryScreen({super.key});
-  final GlobalKey<ShowCaseWidgetState> _showcaseKey = GlobalKey<ShowCaseWidgetState>();
+  final GlobalKey<ScopedShowcaseState> _showcaseKey = GlobalKey<ScopedShowcaseState>();
 
   @override
   Widget build(BuildContext context) {
-    return ShowCaseWidget(
+    return ScopedShowcase(
       key: _showcaseKey,
       globalTooltipActions: [
         TooltipActionButton(
@@ -97,7 +98,7 @@ class _AddEntryScreenContentState extends State<_AddEntryScreenContent> {
       ShowcaseKeys.addEntryCSV,
       _csvKey,
     ]);
-    if (keys.isNotEmpty) ShowCaseWidget.of(context).startShowCase(keys);
+    if (keys.isNotEmpty) ScopedShowcase.of(context).startShowCase(keys);
   }
   List<Map<String, dynamic>> get _entries {
     final items = <Map<String, dynamic>>[];

@@ -13,6 +13,7 @@ import 'package:buildtrack_mobile/services/api_service.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:buildtrack_mobile/controller/user_session.dart';
+import 'package:buildtrack_mobile/common/widgets/scoped_showcase.dart';
 import 'package:showcaseview/showcaseview.dart';
 import 'package:buildtrack_mobile/controller/showcase_keys.dart';
 enum _ProjectStatus {
@@ -77,11 +78,11 @@ class ProjectStatusChip extends StatelessWidget {
 }
 class ProjectsScreen extends StatelessWidget {
   ProjectsScreen({super.key});
-  final GlobalKey<ShowCaseWidgetState> _showcaseKey = GlobalKey<ShowCaseWidgetState>();
+  final GlobalKey<ScopedShowcaseState> _showcaseKey = GlobalKey<ScopedShowcaseState>();
 
   @override
   Widget build(BuildContext context) {
-    return ShowCaseWidget(
+    return ScopedShowcase(
       key: _showcaseKey,
       globalTooltipActions: [
         TooltipActionButton(
@@ -148,7 +149,7 @@ class _ProjectsScreenContentState extends State<_ProjectsScreenContent> {
       if (projProvider.projectsLoaded && !UserSession.hasSkippedTour && !UserSession.visitedModules.contains('ProjectsScreen')) {
         final keys = _tourKeys();
         if (keys.isNotEmpty) {
-          ShowCaseWidget.of(context).startShowCase(keys);
+          ScopedShowcase.of(context).startShowCase(keys);
         }
       }
     });
@@ -204,7 +205,7 @@ class _ProjectsScreenContentState extends State<_ProjectsScreenContent> {
                 onTap: () {
                   final keys = _tourKeys();
                   if (keys.isNotEmpty) {
-                    ShowCaseWidget.of(context).startShowCase(keys);
+                    ScopedShowcase.of(context).startShowCase(keys);
                   }
                 },
               ),

@@ -20,6 +20,7 @@ import 'package:buildtrack_mobile/screen/reports/report_widgets.dart' show Repor
 import 'package:buildtrack_mobile/screen/reports/report_sheet.dart';
 import 'package:buildtrack_mobile/services/api_service.dart';
 import 'package:flutter/material.dart';
+import 'package:buildtrack_mobile/common/widgets/scoped_showcase.dart';
 import 'package:showcaseview/showcaseview.dart';
 import 'package:buildtrack_mobile/controller/showcase_keys.dart';
 import 'package:buildtrack_mobile/controller/user_session.dart';
@@ -29,14 +30,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 class ReportsScreen extends StatelessWidget {
   ReportsScreen({super.key});
-  final GlobalKey<ShowCaseWidgetState> _showcaseKey = GlobalKey<ShowCaseWidgetState>();
+  final GlobalKey<ScopedShowcaseState> _showcaseKey = GlobalKey<ScopedShowcaseState>();
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       body: ChangeNotifierProvider(
         create: (_) => ReportProvider()..refresh(),
-        child: ShowCaseWidget(
+        child: ScopedShowcase(
           key: _showcaseKey,
           enableAutoScroll: true,
           globalTooltipActions: [
@@ -183,7 +184,7 @@ class ReportFilterState {
 }
 
 class _ReportsView extends StatefulWidget {
-  _ReportsView();
+  const _ReportsView();
   @override
   State<_ReportsView> createState() => _ReportsViewState();
 }
@@ -367,7 +368,7 @@ class _ReportsViewState extends State<_ReportsView> {
 
   void _startTour() {
     final keys = _tourKeys();
-    if (keys.isNotEmpty) ShowCaseWidget.of(context).startShowCase(keys);
+    if (keys.isNotEmpty) ScopedShowcase.of(context).startShowCase(keys);
   }
 
   /// One tour step: a short title and a plain explanation.
@@ -4494,7 +4495,7 @@ class _PaymentHistorySection extends StatefulWidget {
   final EntryModel entry;
   final String Function(double) formatCurrency;
   final String Function(DateTime) formatDate;
-  _PaymentHistorySection({
+  const _PaymentHistorySection({
     required this.entry,
     required this.formatCurrency,
     required this.formatDate,

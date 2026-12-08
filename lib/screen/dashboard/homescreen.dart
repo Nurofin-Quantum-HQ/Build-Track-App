@@ -17,6 +17,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:buildtrack_mobile/services/api_service.dart';
 import 'package:buildtrack_mobile/models/project_model.dart';
 import 'dart:convert';
+import 'package:buildtrack_mobile/common/widgets/scoped_showcase.dart';
 import 'package:showcaseview/showcaseview.dart';
 import 'package:buildtrack_mobile/controller/showcase_keys.dart';
 import 'package:buildtrack_mobile/controller/nav_controller.dart';
@@ -60,11 +61,11 @@ String relativeTimeLabel(DateTime date) {
 
 class HomeScreen extends StatelessWidget {
   HomeScreen({super.key});
-  final GlobalKey<ShowCaseWidgetState> _showcaseKey = GlobalKey<ShowCaseWidgetState>();
+  final GlobalKey<ScopedShowcaseState> _showcaseKey = GlobalKey<ScopedShowcaseState>();
 
   @override
   Widget build(BuildContext context) {
-    return ShowCaseWidget(
+    return ScopedShowcase(
       key: _showcaseKey,
       globalTooltipActions: [
         TooltipActionButton(

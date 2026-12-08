@@ -7,6 +7,7 @@ import 'package:buildtrack_mobile/services/api_service.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:buildtrack_mobile/controller/subscription_provider.dart';
+import 'package:buildtrack_mobile/common/widgets/scoped_showcase.dart';
 import 'package:showcaseview/showcaseview.dart';
 import 'package:buildtrack_mobile/controller/showcase_keys.dart';
 import 'package:buildtrack_mobile/controller/user_session.dart';
@@ -159,7 +160,7 @@ class _AssignRolesScreenState extends State<AssignRolesScreen> {
     _fetchProjects();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!UserSession.hasSkippedTour && !UserSession.visitedModules.contains('AssignRolesScreen')) {
-        ShowCaseWidget.of(context).startShowCase([
+        ScopedShowcase.of(context).startShowCase([
           ShowcaseKeys.assignRoleUserDetails,
           ShowcaseKeys.assignRoleRoleDropdown,
           ShowcaseKeys.assignRolePermissions,
@@ -456,7 +457,7 @@ class _AssignRolesScreenState extends State<AssignRolesScreen> {
     final isAdmin = RoleManager.canAssignRole;
     final subProvider = context.watch<SubscriptionProvider>();
     final plan = subProvider.currentPlan;
-    return ShowCaseWidget(
+    return ScopedShowcase(
       globalTooltipActions: [TooltipActionButton(type: TooltipDefaultActionType.skip, backgroundColor: Colors.transparent, textStyle: TextStyle(color: Colors.white70, fontWeight: FontWeight.bold)), TooltipActionButton(type: TooltipDefaultActionType.next, backgroundColor: AppColors.primary, textStyle: TextStyle(color: Colors.white, fontWeight: FontWeight.bold))], 
       enableAutoScroll: true,
       builder: (context) => Scaffold(
@@ -468,7 +469,7 @@ class _AssignRolesScreenState extends State<AssignRolesScreen> {
             icon: Icons.help_outline_rounded,
             semantic: 'Help',
             color: Bt.ink2,
-            onTap: () => ShowCaseWidget.of(context).startShowCase([
+            onTap: () => ScopedShowcase.of(context).startShowCase([
               ShowcaseKeys.assignRoleUserDetails,
               ShowcaseKeys.assignRoleRoleDropdown,
               ShowcaseKeys.assignRolePermissions,

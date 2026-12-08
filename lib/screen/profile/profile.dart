@@ -21,6 +21,7 @@ import 'package:flutter_colorpicker/flutter_colorpicker.dart';
 import 'package:buildtrack_mobile/common/utils/image_pick_helper.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:buildtrack_mobile/services/app_update_service.dart';
+import 'package:buildtrack_mobile/common/widgets/scoped_showcase.dart';
 import 'package:showcaseview/showcaseview.dart';
 import 'package:buildtrack_mobile/controller/showcase_keys.dart';
 import 'package:buildtrack_mobile/screen/profile/change_password_sheet.dart';
@@ -293,7 +294,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return ShowCaseWidget(
+    return ScopedShowcase(
       globalTooltipActions: [TooltipActionButton(type: TooltipDefaultActionType.skip, backgroundColor: Colors.transparent, textStyle: const TextStyle(color: Colors.white70, fontWeight: FontWeight.bold)), TooltipActionButton(type: TooltipDefaultActionType.next, backgroundColor: AppColors.primary, textStyle: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold))], enableAutoScroll: true,
       builder: (context) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -303,7 +304,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           final projProvider = Provider.of<ProjectProvider>(context, listen: false);
           if (projProvider.projectsLoaded && projProvider.projects.isEmpty && !UserSession.hasSkippedTour && !UserSession.visitedModules.contains('profile')) {
             UserSession.markModuleVisited('profile');
-            ShowCaseWidget.of(context).startShowCase(_tourKeys);
+            ScopedShowcase.of(context).startShowCase(_tourKeys);
           }
         });
         final sub = context.watch<SubscriptionProvider>();
@@ -509,7 +510,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         color: Bt.bone,
         background: glass,
         semantic: 'Tour this page',
-        onTap: () => ShowCaseWidget.of(context).startShowCase(_tourKeys),
+        onTap: () => ScopedShowcase.of(context).startShowCase(_tourKeys),
       ),
       const SizedBox(width: 8),
       Transform.translate(

@@ -1,3 +1,4 @@
+import 'package:buildtrack_mobile/common/widgets/scoped_showcase.dart';
 import 'package:flutter/widgets.dart';
 import 'package:showcaseview/showcaseview.dart';
 
@@ -5,13 +6,9 @@ import 'package:showcaseview/showcaseview.dart';
 ///
 /// showcaseview 5 never attaches the key to a widget (`key.currentContext` is
 /// always null), so ask the showcase registry instead: first the scope of the
-/// nearest ShowCaseWidget, then the current scope.
+/// nearest ScopedShowcase, then the current scope.
 List<GlobalKey> renderedTourKeys(BuildContext context, List<GlobalKey> keys) {
-  ShowcaseView? own;
-  try {
-    // ignore: deprecated_member_use
-    own = ShowcaseView.getNamed(ShowCaseWidget.of(context).widget.hashCode.toString());
-  } catch (_) {}
+  final own = ScopedShowcase.maybeOf(context);
   ShowcaseView? current;
   try {
     current = ShowcaseView.get();
