@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'package:buildtrack_mobile/common/tour_targets.dart';
 import 'package:buildtrack_mobile/common/themes/app_colors.dart';
 import 'package:buildtrack_mobile/models/task_model.dart';
@@ -22,7 +21,6 @@ import 'package:showcaseview/showcaseview.dart';
 import 'package:buildtrack_mobile/controller/showcase_keys.dart';
 import 'package:buildtrack_mobile/controller/nav_controller.dart';
 import 'package:buildtrack_mobile/screen/dashboard/notifications_bell.dart';
-import 'package:buildtrack_mobile/services/app_update_service.dart';
 
 String relativeTimeLabel(DateTime date) {
   final now = DateTime.now();
@@ -105,7 +103,7 @@ class _HomeScreenContent extends StatefulWidget {
   @override
   State<_HomeScreenContent> createState() => _HomeScreenContentState();
 }
-class _HomeScreenContentState extends State<_HomeScreenContent> with WidgetsBindingObserver {
+class _HomeScreenContentState extends State<_HomeScreenContent> {
   /// Home tour steps in the order they appear on screen (top → bottom, then
   /// the bottom dock left → right). Only keys whose widgets are mounted right
   /// now are used — the admin cards don't exist on the supervisor / mason
@@ -134,43 +132,6 @@ class _HomeScreenContentState extends State<_HomeScreenContent> with WidgetsBind
   }
 
   bool _tourChecked = false;
-  Timer? _updateCheckTimer;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addObserver(this);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      // Gently check for updates after the dashboard mounts
-      Future.delayed(const Duration(seconds: 2), () {
-        if (mounted) {
-          AppUpdateService.checkAndPrompt(context);
-        }
-      });
-    });
-
-    // Check periodically (every 10 minutes) while the app is active
-    _updateCheckTimer = Timer.periodic(const Duration(minutes: 10), (_) {
-      if (mounted) {
-        AppUpdateService.checkAndPrompt(context);
-      }
-    });
-  }
-
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    _updateCheckTimer?.cancel();
-    super.dispose();
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && mounted) {
-      // Check for updates automatically whenever user switches back to the app
-      AppUpdateService.checkAndPrompt(context);
-    }
-  }
 
   void _checkTour(ProjectProvider provider) {
     if (_tourChecked) return;

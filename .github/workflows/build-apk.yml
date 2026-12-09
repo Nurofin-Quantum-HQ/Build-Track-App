@@ -4,8 +4,21 @@ on:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      bump:
+        description: 'Version bump type (auto reads commit message: [major], [minor], [patch], [skip-version])'
+        required: false
+        default: 'auto'
+        type: choice
+        options:
+          - auto
+          - patch
+          - minor
+          - major
+          - none
 jobs:
   test:
+    if: "!startsWith(github.event.head_commit.message, 'chore(release):')"
     name: Flutter Security & Regression Tests
     runs-on: ubuntu-latest
     steps:
@@ -27,7 +40,58 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
-      
+        with:
+          fetch-depth: 2
+
+      - name: Compute Version Bump
+        id: version
+        shell: bash
+        run: |
+          CURRENT=$(grep '^version:' pubspec.yaml | sed 's/version: //' | cut -d '+' -f 1 | tr -d '[:space:]')
+          IFS='.' read -r MAJOR MINOR PATCH <<< "$CURRENT"
+          MAJOR=${MAJOR:-1}
+          MINOR=${MINOR:-0}
+          PATCH=${PATCH:-0}
+
+          BUMP_MODE="${{ github.event.inputs.bump }}"
+          if [ -z "$BUMP_MODE" ] || [ "$BUMP_MODE" = "auto" ]; then
+            MSG=$(git log -1 --pretty=%B)
+            LOWER_MSG=$(echo "$MSG" | tr '[:upper:]' '[:lower:]')
+            if echo "$LOWER_MSG" | grep -qE '\[skip[- ]?(version|bump)\]|\[no[- ]?bump\]'; then
+              BUMP_MODE="none"
+            elif echo "$LOWER_MSG" | grep -qE '\[major\]|(^|[[:space:]])major:|breaking change'; then
+              BUMP_MODE="major"
+            elif echo "$LOWER_MSG" | grep -qE '\[minor\]|(^|[[:space:]])feat(\([^)]+\))?:'; then
+              BUMP_MODE="minor"
+            else
+              BUMP_MODE="patch"
+            fi
+          fi
+
+          case "$BUMP_MODE" in
+            major)
+              MAJOR=$((MAJOR + 1))
+              MINOR=0
+              PATCH=0
+              ;;
+            minor)
+              MINOR=$((MINOR + 1))
+              PATCH=0
+              ;;
+            patch)
+              PATCH=$((PATCH + 1))
+              ;;
+            none)
+              ;;
+          esac
+
+          NEW_VERSION="${MAJOR}.${MINOR}.${PATCH}"
+          BUILD_NUM=${{ github.run_number }}
+          echo "Bumping $CURRENT -> $NEW_VERSION+$BUILD_NUM (mode=$BUMP_MODE)"
+          sed -i "s/^version: .*/version: ${NEW_VERSION}+${BUILD_NUM}/" pubspec.yaml
+          echo "new_version=$NEW_VERSION" >> "$GITHUB_OUTPUT"
+          echo "bump_mode=$BUMP_MODE" >> "$GITHUB_OUTPUT"
+
       - uses: actions/setup-java@v4
         with:
           distribution: 'zulu'
@@ -80,7 +144,7 @@ jobs:
       
       - name: Generate Version Metadata
         run: |
-          VERSION=$(grep '^version:' pubspec.yaml | sed 's/version: //' | cut -d '+' -f 1 | tr -d '[:space:]')
+          VERSION="${{ steps.version.outputs.new_version }}"
           # [BT-SEC-VAPT WBC-2] the app refuses to install an update whose SHA-256 is not listed here
           SHA256=$(sha256sum build/app/outputs/flutter-apk/app-release.apk | cut -d ' ' -f 1)
           cat <<EOF > version.json
@@ -89,12 +153,25 @@ jobs:
             "buildNumber": ${{ github.run_number }},
             "downloadUrl": "https://github.com/Nurofin-Quantum-HQ/Build-Track-App/releases/latest/download/app-release.apk",
             "sha256": "$SHA256",
-            "releaseNotes": "Latest updates and enhancements for BuildTrack.",
+            "releaseNotes": "Latest updates and enhancements for BuildTrack (v$VERSION).",
             "forceUpdate": false,
             "publishedAt": "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           }
           EOF
           cat version.json
+
+      - name: Commit Bumped Version & Tag
+        if: steps.version.outputs.bump_mode != 'none'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add pubspec.yaml version.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(release): bump app version to v${{ steps.version.outputs.new_version }} (#${{ github.run_number }}) [skip ci]"
+            git push origin HEAD:main
+          fi
+          git tag -f "v${{ steps.version.outputs.new_version }}"
+          git push -f origin "v${{ steps.version.outputs.new_version }}"
       
       - uses: actions/upload-artifact@v4
         with:
@@ -110,7 +187,7 @@ jobs:
         uses: softprops/action-gh-release@v1
         with:
           tag_name: latest
-          name: Latest Release
+          name: Latest Release (v${{ steps.version.outputs.new_version }})
           files: |
             build/app/outputs/flutter-apk/app-release.apk
             version.json

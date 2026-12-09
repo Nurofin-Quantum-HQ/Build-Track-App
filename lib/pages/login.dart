@@ -10,6 +10,7 @@ import 'package:buildtrack_mobile/controller/project_provider.dart';
 import 'package:buildtrack_mobile/services/auth_service.dart';
 import 'package:buildtrack_mobile/services/push_notification_service.dart';
 import 'package:buildtrack_mobile/controller/subscription_provider.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
   @override
@@ -21,11 +22,22 @@ class _LoginScreenState extends State<LoginScreen> {
   final _passCtrl = TextEditingController();
   bool _obscurePass = true;
   bool _loading = false;
+  String _appVersion = '';
 
   @override
   void initState() {
     super.initState();
     _loadCachedEmail();
+    _loadAppVersion();
+  }
+
+  Future<void> _loadAppVersion() async {
+    try {
+      final info = await PackageInfo.fromPlatform();
+      if (mounted) {
+        setState(() => _appVersion = '${info.version} (#${info.buildNumber})');
+      }
+    } catch (_) {}
   }
 
   Future<void> _loadCachedEmail() async {
@@ -308,6 +320,10 @@ class _LoginScreenState extends State<LoginScreen> {
             Text('TERMS OF SERVICE', style: BtText.mono(context)),
           ],
         ),
+        if (_appVersion.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Text('BUILDTRACK v$_appVersion', style: BtText.mono(context)),
+        ],
       ],
     );
   }

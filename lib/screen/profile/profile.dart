@@ -20,7 +20,6 @@ import 'package:flutter_colorpicker/flutter_colorpicker.dart';
 
 import 'package:buildtrack_mobile/common/utils/image_pick_helper.dart';
 import 'package:package_info_plus/package_info_plus.dart';
-import 'package:buildtrack_mobile/services/app_update_service.dart';
 import 'package:buildtrack_mobile/common/widgets/scoped_showcase.dart';
 import 'package:showcaseview/showcaseview.dart';
 import 'package:buildtrack_mobile/controller/showcase_keys.dart';
@@ -465,26 +464,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     child: Text('Delete Account…', style: BtText.caption(context, color: Bt.red, weight: FontWeight.w500)),
                   ),
                 const Spacer(),
-                InkWell(
-                  onTap: AppUpdateService.enabled ? () => AppUpdateService.checkAndPrompt(context, forceCheck: true) : null, // [BT-SEC-VAPT WBC-2] no self-update in Play builds
-                  borderRadius: BorderRadius.circular(6),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          _appVersion.isNotEmpty
-                              ? 'BUILDTRACK v$_appVersion (#$_appBuildNumber)'
-                              : 'BUILDTRACK',
-                          style: BtText.mono(context),
-                        ),
-                        if (AppUpdateService.enabled) ...[
-                          const SizedBox(width: 4),
-                          const Icon(Icons.refresh_rounded, size: 12, color: Bt.ink3),
-                        ],
-                      ],
-                    ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                  child: Text(
+                    _appVersion.isNotEmpty
+                        ? 'BUILDTRACK v$_appVersion (#$_appBuildNumber)'
+                        : 'BUILDTRACK',
+                    style: BtText.mono(context),
                   ),
                 ),
               ]),

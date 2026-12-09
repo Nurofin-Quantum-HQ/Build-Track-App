@@ -69,12 +69,8 @@ class AppUpdateCheckResult {
 }
 
 class AppUpdateService {
-  /// [BT-SEC-VAPT WBC-2] Master switch for the sideload self-updater.
-  /// Default (no define) = enabled, the current behaviour for APKs distributed outside Google Play.
-  /// Google Play builds MUST be made with `--dart-define=PLAY_STORE=true`: that disables every
-  /// update check/download/install path here, and the same define makes Gradle strip the
-  /// REQUEST_INSTALL_PACKAGES permission from the release manifest.
-  static const bool enabled = !bool.fromEnvironment('PLAY_STORE');
+  /// Disabled: automatic GitHub APK self-updates were removed from the app UI.
+  static const bool enabled = false;
 
   // [BT-SEC-VAPT WBC-2] The only repo the updater may download from.
   static const String _repoPathPrefix = '/Nurofin-Quantum-HQ/Build-Track-App/releases/';

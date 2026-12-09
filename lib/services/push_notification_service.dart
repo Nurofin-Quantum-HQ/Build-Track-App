@@ -16,6 +16,16 @@ class PushNotificationService {
   static final FlutterLocalNotificationsPlugin _localNotificationsPlugin =
       FlutterLocalNotificationsPlugin();
 
+  static const AndroidNotificationChannel _highImportanceChannel =
+      AndroidNotificationChannel(
+    'buildtrack_high_importance_channel',
+    'High Importance Notifications',
+    description: 'Notifications for tasks, approvals, inventory, projects, and payments.',
+    importance: Importance.max,
+    playSound: true,
+    enableVibration: true,
+  );
+
   static bool _listenersConfigured = false;
 
   static Future<void> init() async {
@@ -45,6 +55,20 @@ class PushNotificationService {
       );
 
       await _localNotificationsPlugin.initialize(initSettings);
+
+      final androidPlugin = _localNotificationsPlugin
+          .resolvePlatformSpecificImplementation<
+              AndroidFlutterLocalNotificationsPlugin>();
+      if (androidPlugin != null) {
+        await androidPlugin.createNotificationChannel(_highImportanceChannel);
+        await androidPlugin.requestNotificationsPermission();
+      }
+
+      await _firebaseMessaging.setForegroundNotificationPresentationOptions(
+        alert: true,
+        badge: true,
+        sound: true,
+      );
 
       FirebaseMessaging.onMessage.listen((RemoteMessage message) {
         _showLocalNotification(message);
@@ -141,21 +165,24 @@ class PushNotificationService {
     RemoteMessage message,
   ) async {
     final notification = message.notification;
+    final title = notification?.title ?? (message.data['title'] as String?);
+    final body = notification?.body ?? (message.data['body'] as String?);
 
-    if (notification == null) return;
+    if (title == null && body == null) return;
 
     await _localNotificationsPlugin.show(
       message.messageId?.hashCode ?? DateTime.now().millisecondsSinceEpoch,
-      notification.title,
-      notification.body,
-      const NotificationDetails(
+      title ?? 'BuildTrack',
+      body ?? '',
+      NotificationDetails(
         android: AndroidNotificationDetails(
-          'buildtrack_high_importance_channel',
-          'High Importance Notifications',
-          channelDescription:
-              'Notifications for tasks, inventory, and payments.',
+          _highImportanceChannel.id,
+          _highImportanceChannel.name,
+          channelDescription: _highImportanceChannel.description,
           importance: Importance.max,
           priority: Priority.high,
+          playSound: true,
+          enableVibration: true,
         ),
       ),
     );
