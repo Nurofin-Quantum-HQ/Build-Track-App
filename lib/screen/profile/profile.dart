@@ -457,12 +457,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
               _tour(_logoutKey, 'Click here to log out securely.', _buildActions()),
               const SizedBox(height: 14),
               Row(children: [
-                if (RoleManager.isAdmin)
-                  TextButton(
-                    onPressed: _onDeleteAccountPressed,
-                    style: TextButton.styleFrom(foregroundColor: Bt.red, minimumSize: const Size(44, 44), padding: const EdgeInsets.symmetric(horizontal: 4)),
-                    child: Text('Delete Account…', style: BtText.caption(context, color: Bt.red, weight: FontWeight.w500)),
-                  ),
+                TextButton(
+                  onPressed: _onDeleteAccountPressed,
+                  style: TextButton.styleFrom(foregroundColor: Bt.red, minimumSize: const Size(44, 44), padding: const EdgeInsets.symmetric(horizontal: 4)),
+                  child: Text('Delete Account…', style: BtText.caption(context, color: Bt.red, weight: FontWeight.w500)),
+                ),
                 const Spacer(),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
@@ -707,10 +706,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
   Future<void> _onDeleteAccountPressed() async {
+    final isAdmin = RoleManager.isAdmin;
     final confirmed = await btConfirm(
       context,
       title: 'Delete Account?',
-      message: 'This will permanently delete your admin account and ALL data associated with it — projects, team members, transactions, and more. This cannot be undone.',
+      message: isAdmin
+          ? 'This will permanently delete your admin account and ALL data associated with it — projects, team members, transactions, and more. This cannot be undone.'
+          : 'This will permanently delete your BuildTrack user account and sign you out. Workspace projects and records managed by your administrator will remain intact. This cannot be undone.',
       confirmLabel: 'Delete My Account',
     );
     if (confirmed != true || !mounted) return;

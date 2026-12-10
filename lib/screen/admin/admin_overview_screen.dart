@@ -241,6 +241,7 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen>
                             '/assign-role',
                             arguments: {'editUser': u},
                           ).then((_) => _loadUsers()),
+                          onDelete: () => _deleteUser(u),
                         ),
                     ],
                   ),
@@ -251,6 +252,32 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen>
       ),
     );
   }
+  Future<void> _deleteUser(Map<String, dynamic> user) async {
+    final id = (user['_id'] ?? user['id'])?.toString();
+    if (id == null || id.isEmpty) return;
+    final name = user['name']?.toString() ?? 'this user';
+    final confirmed = await btConfirm(
+      context,
+      title: 'Delete user?',
+      message: 'Permanently delete $name\'s account? They will no longer be able to sign in.',
+      confirmLabel: 'Delete user',
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      final response = await ApiService.delete('/auth/users/$id');
+      if (!mounted) return;
+      if (response.statusCode == 200 || response.statusCode == 204) {
+        btToast(context, 'User deleted');
+        _loadUsers();
+      } else {
+        btToast(context, 'Failed to delete user (${response.statusCode})', error: true);
+      }
+    } catch (e) {
+      if (!mounted) return;
+      btToast(context, 'Error deleting user: $e', error: true);
+    }
+  }
+
   Widget _buildTransactionsTab() {
     if (_loadingTx) {
       return const Padding(padding: EdgeInsets.fromLTRB(16, 22, 16, 16), child: BtSkeletonList(count: 5));
@@ -277,9 +304,10 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen>
   }
 }
 class _UserCard extends StatelessWidget {
-  const _UserCard({required this.user, this.onEdit});
+  const _UserCard({required this.user, this.onEdit, this.onDelete});
   final Map<String, dynamic> user;
   final VoidCallback? onEdit;
+  final VoidCallback? onDelete;
   static String _human(String p) {
     final t = p.replaceAll('_', ' ').trim();
     return t.isEmpty ? t : t[0].toUpperCase() + t.substring(1);
@@ -333,6 +361,18 @@ class _UserCard extends StatelessWidget {
                   onEdit!();
                 },
               ),
+              if (onDelete != null) ...[
+                const SizedBox(height: 10),
+                BtButton(
+                  label: 'Delete user',
+                  variant: BtButtonVariant.destructive,
+                  icon: Icons.delete_outline,
+                  onPressed: () {
+                    Navigator.pop(sheetCtx);
+                    onDelete!();
+                  },
+                ),
+              ],
             ],
           ],
         ),
