@@ -52,12 +52,11 @@ class DefaultFirebaseOptions {
 
   static const FirebaseOptions android = FirebaseOptions(
     apiKey: 'AIzaSyAnzGhNPljpmGz3XKTYK2F8rzhB68o5ynI',
-    appId: '1:715728014325:android:eb4eabe6067fbdc883aebc',
+    appId: '1:715728014325:android:e19695bed589967b83aebc',
     messagingSenderId: '715728014325',
     projectId: 'buildtrack-81b09',
     storageBucket: 'buildtrack-81b09.firebasestorage.app',
   );
-
   static const FirebaseOptions ios = FirebaseOptions(
     apiKey: 'AIzaSyC0jF6ZIg2fVBEkJsGKKfOebEQjbu6EdX4',
     appId: '1:715728014325:ios:2d674bd91f378a2083aebc',

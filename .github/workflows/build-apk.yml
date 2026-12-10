@@ -1,4 +1,4 @@
-﻿name: Build Android APK
+﻿name: Build Android APK & Play AAB
 on:
   push:
     branches:
@@ -133,10 +133,13 @@ jobs:
             echo "keyPassword=$ANDROID_KEY_PASSWORD"
           } > android/key.properties
 
-      # Sideload APK: the self-updater stays enabled (default). Play Store builds are made separately
-      # with: flutter build appbundle --release --dart-define=PLAY_STORE=true
+      # Sideload APK: the self-updater stays enabled (default).
       - name: Build Flutter APK
         run: flutter build apk --release --build-number=${{ github.run_number }}
+
+      # Play Store AAB: strips REQUEST_INSTALL_PACKAGES via src/play/AndroidManifest.xml.
+      - name: Build Play Store AAB
+        run: flutter build appbundle --release --build-number=${{ github.run_number }} --dart-define=PLAY_STORE=true
 
       - name: Remove signing material
         if: always()
@@ -177,6 +180,11 @@ jobs:
         with:
           name: release-apk
           path: build/app/outputs/flutter-apk/app-release.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-aab-play-store
+          path: build/app/outputs/bundle/release/app-release.aab
 
       - uses: actions/upload-artifact@v4
         with:

@@ -1,4 +1,4 @@
-package com.example.buildtrack_mobile
+package com.nurofin.buildtrack
 
 import io.flutter.embedding.android.FlutterActivity
 

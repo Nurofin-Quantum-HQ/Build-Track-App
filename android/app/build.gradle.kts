@@ -12,7 +12,7 @@ plugins {
 }
 
 android {
-    namespace = "com.example.buildtrack_mobile"
+    namespace = "com.nurofin.buildtrack"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = "29.0.13599879"
 
@@ -27,8 +27,7 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.example.buildtrack_mobile"
+        applicationId = "com.nurofin.buildtrack"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion

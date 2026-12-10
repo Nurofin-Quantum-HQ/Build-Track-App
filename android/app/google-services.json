@@ -40,6 +40,42 @@
           ]
         }
       }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:715728014325:android:e19695bed589967b83aebc",
+        "android_client_info": {
+          "package_name": "com.nurofin.buildtrack"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "715728014325-olt9thj00o98pp6pi7g0rl4lsgc17snv.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAnzGhNPljpmGz3XKTYK2F8rzhB68o5ynI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "715728014325-olt9thj00o98pp6pi7g0rl4lsgc17snv.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "715728014325-c6ooj2k9i6b7aqrja5vh5v911bt85mab.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.example.buildtrackMobile"
+              }
+            }
+          ]
+        }
+      }
     }
   ],
   "configuration_version": "1"
