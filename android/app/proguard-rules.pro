@@ -10,5 +10,6 @@
 -keep class com.dexterous.** { *; }
 
 # Keep Firebase Messaging & Play Core optional references
+-dontwarn com.google.android.play.core.**
 -dontwarn com.google.errorprone.annotations.**
 -dontwarn javax.annotation.**
