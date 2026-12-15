@@ -29,9 +29,7 @@
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
             android:hardwareAccelerated="true"
             android:windowSoftInputMode="adjustResize">
-            <!-- [BT-SEC-VAPT WBC-7] The exported buildtrack://payment intent-filter was removed: the AirPay
-                 return is intercepted inside the payment WebView and nothing consumes an OS deep link.
-                 Flutter's automatic deep-link -> Navigator route push is also turned off below. -->
+            <!-- Flutter's automatic deep-link -> Navigator route push is turned off below. -->
             <meta-data
               android:name="flutter_deeplinking_enabled"
               android:value="false"/>
@@ -59,22 +57,6 @@
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>
-        </intent>
-        <intent>
-            <action android:name="android.intent.action.VIEW" />
-            <data android:scheme="upi" />
-        </intent>
-        <intent>
-            <action android:name="android.intent.action.VIEW" />
-            <data android:scheme="gpay" />
-        </intent>
-        <intent>
-            <action android:name="android.intent.action.VIEW" />
-            <data android:scheme="phonepe" />
-        </intent>
-        <intent>
-            <action android:name="android.intent.action.VIEW" />
-            <data android:scheme="paytmmp" />
         </intent>
         <!-- url_launcher: canLaunchUrl(https) is false on Android 11+ without this (Account › Web Portal) -->
         <intent>

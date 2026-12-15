@@ -47,7 +47,6 @@ import 'package:buildtrack_mobile/design/design.dart';
 import 'package:provider/provider.dart';
 import 'package:buildtrack_mobile/controller/theme_provider.dart';
 import 'package:buildtrack_mobile/controller/user_session.dart';
-import 'package:buildtrack_mobile/screen/profile/payment_webview_screen.dart';
 import 'package:buildtrack_mobile/screen/profile/privacy_policy_screen.dart';
 import 'package:buildtrack_mobile/screen/approvals/approvals_screen.dart';
 import 'package:buildtrack_mobile/screen/inventory/fulfillment_payment_screen.dart';
@@ -257,8 +256,6 @@ class MyApp extends StatelessWidget {
         '/edit-profile': (_) => const EditProfileScreen(),
         '/subscription': (_) => const SubscriptionScreen(),
         '/my-reports': (_) => const MyReportsScreen(),
-        '/payment-webview': (context) =>
-            PaymentWebViewScreen(paymentParams: const {}),
         '/home': (_) => HomeScreen(),
         '/projects': (_) => ProjectsScreen(),
         '/add-entry': (_) => AddEntryScreen(),

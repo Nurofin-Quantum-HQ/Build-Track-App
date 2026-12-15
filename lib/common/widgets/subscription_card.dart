@@ -122,12 +122,14 @@ class _SubscriptionCardState extends State<SubscriptionCard> {
           if (widget.showUpgradeButton) ...[
             const SizedBox(height: 4),
             BtButton(
-              label: sub.isPaid ? 'Upgrade / Change Tier' : 'Upgrade Plan',
-              icon: Icons.rocket_launch_rounded,
+              label: 'View Plans & Limits',
+              icon: Icons.workspace_premium_outlined,
               onPressed: () => Navigator.pushNamed(context, '/subscription'),
             ),
-            const SizedBox(height: 2),
-            BtButton(label: 'Cancel Plan…', variant: BtButtonVariant.quiet, onPressed: () => _showCancelDialog(context, sub)),
+            if (sub.isPaid) ...[
+              const SizedBox(height: 2),
+              BtButton(label: 'Cancel Plan…', variant: BtButtonVariant.quiet, onPressed: () => _showCancelDialog(context, sub)),
+            ],
           ] else ...[
             const SizedBox(height: 6),
             Row(children: [

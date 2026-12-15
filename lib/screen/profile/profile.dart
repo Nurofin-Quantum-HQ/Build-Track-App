@@ -369,7 +369,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         ),
                       BtRow(
                         leading: BtTile(icon: Icons.workspace_premium_outlined, size: 34, bg: context.bt.accentSoft, fg: context.bt.accentInk),
-                        title: 'Upgrade Plan',
+                        title: 'Subscription Plans',
                         trailing: Text(sub.currentPlan.label, style: BtText.subhead(context)),
                         showChevron: true,
                         onTap: () => Navigator.pushNamed(context, '/subscription'),

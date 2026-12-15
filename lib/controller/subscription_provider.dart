@@ -97,20 +97,16 @@ enum SubscriptionStatus { active, expired, unknown }
 class SubscriptionProvider extends ChangeNotifier {
   SubscriptionPlan _currentPlan = SubscriptionPlan.free;
   SubscriptionStatus _status = SubscriptionStatus.unknown;
-  bool _isPurchasing = false;
   bool _isLoading = false;
   String _error = '';
   DateTime? _expiryDate;
   SubscriptionPlan get currentPlan => _currentPlan;
   SubscriptionStatus get status => _status;
-  bool get isPurchasing => _isPurchasing;
   bool get isLoading => _isLoading;
   String get error => _error;
   DateTime? get expiryDate => _expiryDate;
   DateTime? get renewalDate => _expiryDate;
   bool get isPaid => _currentPlan != SubscriptionPlan.free;
-  Map<String, dynamic>? _pendingPaymentParams;
-  Map<String, dynamic>? get pendingPaymentParams => _pendingPaymentParams;
   Future<void> fetchStatus() async {
     await _loadPersistedSubscription();
     if (_currentPlan != SubscriptionPlan.free ||
@@ -168,37 +164,15 @@ class SubscriptionProvider extends ChangeNotifier {
     }
   }
 
-  Future<Map<String, dynamic>?> purchase(String productId, {bool isRecurring = true}) async {
-    if (_isPurchasing) return null;
-    _isPurchasing = true;
-    _error = '';
-    notifyListeners();
-    try {
-      final params = await BillingService.initiatePayment(productId, isRecurring: isRecurring);
-      if (params == null) {
-        _error = 'Could not initiate payment. Please try again.';
-        return null;
-      }
-      _pendingPaymentParams = params;
-      return params;
-    } catch (e) {
-      _error = e.toString().replaceAll('Exception: ', '');
-      return null;
-    } finally {
-      _isPurchasing = false;
-      notifyListeners();
-    }
-  }
-
   Future<void> restore() async {
     _isLoading = true;
     _error = '';
     notifyListeners();
     try {
-      // Restore must reflect the server, not the cached plan.
+      // Refresh directly from the server, not the cached plan.
       await _fetchStatusFromNetwork();
     } catch (e) {
-      _error = 'Restore failed. Please try again.';
+      _error = 'Status refresh failed. Please try again.';
     } finally {
       _isLoading = false;
       notifyListeners();
@@ -222,41 +196,6 @@ class SubscriptionProvider extends ChangeNotifier {
     }
   }
 
-  Future<bool> verifyPayment({int maxRetries = 18, Duration delay = const Duration(seconds: 2)}) async {
-    _isLoading = true;
-    notifyListeners();
-    for (int attempt = 0; attempt < maxRetries; attempt++) {
-      await _fetchStatusFromNetwork();
-      if (isPaid && currentPlan != SubscriptionPlan.free) {
-        _error = '';
-        _isLoading = false;
-        notifyListeners();
-        return true;
-      }
-      if (attempt < maxRetries - 1) {
-        await Future.delayed(delay);
-      }
-    }
-    _isLoading = false;
-    notifyListeners();
-    return isPaid && currentPlan != SubscriptionPlan.free;
-  }
-
-  Future<bool> handlePaymentResult(bool success) async {
-    _pendingPaymentParams = null;
-    // Always poll network to verify because payment webhooks / GPay can take up to 30 seconds to settle
-    final verified = await verifyPayment(maxRetries: 18, delay: const Duration(seconds: 2));
-    if (verified) {
-      _error = '';
-      return true;
-    }
-    if (!success) {
-      _error = 'Payment was not completed. Please try again.';
-    }
-    notifyListeners();
-    return false;
-  }
-
   void clearError() {
     _error = '';
     notifyListeners();
@@ -267,7 +206,6 @@ class SubscriptionProvider extends ChangeNotifier {
     _status = SubscriptionStatus.unknown;
     _expiryDate = null;
     _error = '';
-    _pendingPaymentParams = null;
     notifyListeners();
   }
 
