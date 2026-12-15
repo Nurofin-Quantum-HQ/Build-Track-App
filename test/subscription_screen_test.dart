@@ -34,7 +34,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Plans & limits'), findsOneWidget);
-    expect(find.text('Manage plan on the Web Portal'), findsOneWidget);
+    expect(find.text('Manage plan on Web Portal'), findsOneWidget);
+    expect(find.text('Admins can change plans at buildtrack.nurofin.com. Changes sync here automatically.'), findsOneWidget);
     expect(find.text('Refresh Plan Status'), findsOneWidget);
 
     // No in-app purchase / AutoPay / Restore Purchases UI

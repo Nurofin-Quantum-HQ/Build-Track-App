@@ -265,20 +265,20 @@ class _SubscriptionScreenContentState
             const SizedBox(height: 16),
           ],
           BtCard(
-            padding: const EdgeInsets.all(14),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                BtTile(icon: Icons.language_rounded, size: 36, bg: bt.accentSoft, fg: bt.accentInk),
-                const SizedBox(width: 12),
+                BtTile(icon: Icons.language_rounded, size: 32, bg: bt.accentSoft, fg: bt.accentInk),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Manage plan on the Web Portal', style: BtText.subhead(context, weight: FontWeight.w600)),
-                      const SizedBox(height: 4),
+                      Text('Manage plan on Web Portal', style: BtText.subhead(context, weight: FontWeight.w600)),
+                      const SizedBox(height: 2),
                       Text(
-                        'In-app purchases are not available here. Organization admins can manage or change plans on the BuildTrack web portal at buildtrack.nurofin.com. Any active plan on the portal unlocks automatically in this app.',
+                        'Admins can change plans at buildtrack.nurofin.com. Changes sync here automatically.',
                         style: BtText.caption(context, color: Bt.ink2),
                       ),
                     ],
@@ -324,7 +324,7 @@ class _SubscriptionScreenContentState
           ] else
             const SizedBox(height: 16),
           Text(
-            'Already updated your plan on the web portal?\nTap Refresh Plan Status below to sync.',
+            'Updated on web? Tap Refresh Plan Status to sync.',
             textAlign: TextAlign.center,
             style: BtText.caption(context),
           ),
