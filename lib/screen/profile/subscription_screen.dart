@@ -1,6 +1,9 @@
+import 'package:buildtrack_mobile/bug_report/breadcrumbs.dart';
 import 'package:buildtrack_mobile/design/design.dart';
 import 'package:buildtrack_mobile/common/themes/app_colors.dart';
 import 'package:buildtrack_mobile/controller/subscription_provider.dart';
+import 'package:buildtrack_mobile/screen/profile/payment_webview_screen.dart';
+import 'package:buildtrack_mobile/services/billing_service.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:buildtrack_mobile/common/widgets/scoped_showcase.dart';
@@ -15,6 +18,8 @@ class _PlanInfo {
     required this.period,
     required this.tagline,
     required this.features,
+    required this.productId,
+    required this.cta,
     required this.maxUsers,
     required this.maxProjectsLabel,
     this.isHighlighted = false,
@@ -25,6 +30,8 @@ class _PlanInfo {
   final String period;
   final String tagline;
   final List<String> features;
+  final String? productId;
+  final String cta;
   final int maxUsers;
   final String maxProjectsLabel;
   final bool isHighlighted;
@@ -44,6 +51,8 @@ const _plans = [
       'Labour & material entries',
       'Community support',
     ],
+    productId: null,
+    cta: 'Current Plan',
     maxUsers: 2,
     maxProjectsLabel: '1 project / 30 days',
   ),
@@ -60,6 +69,8 @@ const _plans = [
       'Basic reports',
       'Email support',
     ],
+    productId: kStarterMonthlyId,
+    cta: 'Get Starter',
     maxUsers: 5,
     maxProjectsLabel: '2 projects',
   ),
@@ -76,6 +87,8 @@ const _plans = [
       'Inventory tracking',
       'Priority support',
     ],
+    productId: kGrowthMonthlyId,
+    cta: 'Get Growth',
     maxUsers: 8,
     maxProjectsLabel: '4 projects',
   ),
@@ -92,6 +105,8 @@ const _plans = [
       'Advanced cost analytics',
       '24/7 priority support',
     ],
+    productId: kProMonthlyId,
+    cta: 'Upgrade to Pro',
     maxUsers: 15,
     maxProjectsLabel: '6 projects',
     isHighlighted: true,
@@ -109,6 +124,8 @@ const _plans = [
       'API access',
       'Dedicated support',
     ],
+    productId: kBusinessMonthlyId,
+    cta: 'Get Business',
     maxUsers: 25,
     maxProjectsLabel: '12 projects',
   ),
@@ -125,6 +142,8 @@ const _plans = [
       'Custom integrations & API',
       'Dedicated account manager',
     ],
+    productId: kEnterpriseMonthlyId,
+    cta: 'Contact Sales',
     maxUsers: 999999,
     maxProjectsLabel: 'Unlimited',
   ),
@@ -183,14 +202,20 @@ class _SubscriptionScreenContentState
     });
   }
 
-  SubscriptionPlan? _expandedPlan;
+  SubscriptionPlan? _picked;
+  bool _isAutoPay = true;
 
   @override
   Widget build(BuildContext context) {
     final sub = context.watch<SubscriptionProvider>();
     final bt = context.bt;
     final current = _plans.firstWhere((p) => p.plan == sub.currentPlan, orElse: () => _plans.first);
-    final activeExpanded = _expandedPlan ?? current.plan;
+    final upgradeable = _plans.where((p) => p.productId != null && p.plan != sub.currentPlan).toList();
+    final selected = _plans.firstWhere(
+      (p) => p.plan == (_picked ?? (upgradeable.where((u) => u.isHighlighted).firstOrNull ?? upgradeable.firstOrNull ?? current).plan),
+      orElse: () => current,
+    );
+    final canBuy = selected.productId != null && selected.plan != sub.currentPlan;
     final glass = Colors.white.withValues(alpha: .09);
     return Scaffold(
       backgroundColor: Bt.ground,
@@ -203,12 +228,12 @@ class _SubscriptionScreenContentState
                 offset: const Offset(-6, 0),
                 child: BtIconButton(icon: Icons.arrow_back_ios_new_rounded, size: 18, color: Bt.bone, background: glass, semantic: 'Back', onTap: () => Navigator.of(context).maybePop()),
               ),
-              Expanded(child: Text('Plans & limits', textAlign: TextAlign.center, style: BtText.navTitle(context).copyWith(color: Bt.bone))),
+              Expanded(child: Text('Plan & billing', textAlign: TextAlign.center, style: BtText.navTitle(context).copyWith(color: Bt.bone))),
               Transform.translate(
                 offset: const Offset(6, 0),
                 child: Showcase(
                   key: _ctaKey,
-                  description: 'View your active plan limits and refresh after updating on the web portal.',
+                  description: 'Get help and understand how this screen works.',
                   child: BtIconButton(
                     icon: Icons.help_outline_rounded,
                     semantic: 'Help',
@@ -264,37 +289,57 @@ class _SubscriptionScreenContentState
             _ErrorBanner(message: sub.error),
             const SizedBox(height: 16),
           ],
-          BtCard(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                BtTile(icon: Icons.language_rounded, size: 32, bg: bt.accentSoft, fg: bt.accentInk),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Manage plan on Web Portal', style: BtText.subhead(context, weight: FontWeight.w600)),
-                      const SizedBox(height: 2),
-                      Text(
-                        'Admins can change plans at buildtrack.nurofin.com. Changes sync here automatically.',
-                        style: BtText.caption(context, color: Bt.ink2),
-                      ),
-                    ],
+          GestureDetector(
+            onTap: () => setState(() => _isAutoPay = !_isAutoPay),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(
+                color: Bt.card,
+                borderRadius: BorderRadius.circular(Bt.rCard),
+                border: Border.all(color: Bt.line),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    _isAutoPay ? Icons.autorenew_rounded : Icons.flash_on_rounded,
+                    color: _isAutoPay ? bt.accent : Bt.ink2,
+                    size: 22,
                   ),
-                ),
-              ],
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _isAutoPay ? 'Monthly AutoPay (Recurring)' : 'One-Time Payment (30 Days)',
+                          style: BtText.subhead(context, weight: FontWeight.w600),
+                        ),
+                        Text(
+                          _isAutoPay
+                              ? 'Auto-renews monthly · Cancel anytime'
+                              : 'Pay once via UPI QR, Cards, or Netbanking',
+                          style: BtText.caption(context),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Switch.adaptive(
+                    value: _isAutoPay,
+                    activeThumbColor: bt.accent,
+                    onChanged: (val) => setState(() => _isAutoPay = val),
+                  ),
+                ],
+              ),
             ),
           ),
           const SizedBox(height: 16),
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 0, 4, 12),
-            child: Text('AVAILABLE PLANS · MONTHLY', style: BtText.mono(context)),
+            child: Text('CHOOSE A PLAN · MONTHLY', style: BtText.mono(context)),
           ),
           Showcase(
             key: _plansKey,
-            description: 'Tap any plan to view its project and team limits.',
+            description: 'Choose the plan that fits your business needs.',
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               for (var i = 0; i < _plans.length; i++) ...[
                 if (i > 0) const SizedBox(height: 10),
@@ -302,29 +347,36 @@ class _SubscriptionScreenContentState
                   index: 3 + i,
                   child: _PlanCard(
                     info: _plans[i],
-                    expanded: _plans[i].plan == activeExpanded,
+                    selected: _plans[i].plan == selected.plan,
                     isCurrent: _plans[i].plan == sub.currentPlan,
-                    onTap: () => setState(() {
-                      _expandedPlan = _plans[i].plan == activeExpanded ? null : _plans[i].plan;
-                    }),
+                    onTap: () => setState(() => _picked = _plans[i].plan),
                   ),
                 ),
               ],
             ]),
           ),
-          if (sub.isPaid && UserSession.isAdmin) ...[
-            const SizedBox(height: 8),
-            Center(
-              child: TextButton(
-                onPressed: () => _showCancelDialog(context, sub),
-                style: TextButton.styleFrom(foregroundColor: Bt.red, minimumSize: const Size(44, 44)),
-                child: Text('Cancel Plan…', style: BtText.subhead(context, weight: FontWeight.w500, color: Bt.red)),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              TextButton(
+                onPressed: () => _onRestore(context, sub),
+                style: TextButton.styleFrom(foregroundColor: Bt.ink2, minimumSize: const Size(44, 44)),
+                child: Text('Restore Purchases', style: BtText.subhead(context, weight: FontWeight.w500)),
               ),
-            ),
-          ] else
-            const SizedBox(height: 16),
+              // Nothing to cancel on Free.
+              // [BT-SEC-VAPT WBA-9] Only the account owner (Admin) can cancel; the server refuses others.
+              if (sub.isPaid && UserSession.isAdmin) ...[
+                const Text('·', style: TextStyle(color: Bt.placeholder)),
+                TextButton(
+                  onPressed: () => _showCancelDialog(context, sub),
+                  style: TextButton.styleFrom(foregroundColor: Bt.red, minimumSize: const Size(44, 44)),
+                  child: Text('Cancel Plan…', style: BtText.subhead(context, weight: FontWeight.w500, color: Bt.red)),
+                ),
+              ],
+            ],
+          ),
           Text(
-            'Updated on web? Tap Refresh Plan Status to sync.',
+            'Subscriptions auto-renew monthly.\nCancel anytime from your account settings.',
             textAlign: TextAlign.center,
             style: BtText.caption(context),
           ),
@@ -334,11 +386,11 @@ class _SubscriptionScreenContentState
       bottomNavigationBar: BtCtaBar(children: [
         Expanded(
           child: BtButton(
-            variant: BtButtonVariant.primary,
-            icon: Icons.sync_rounded,
-            label: 'Refresh Plan Status',
-            loading: sub.isLoading,
-            onPressed: sub.isLoading ? null : () => _onRefreshStatus(context, sub),
+            variant: canBuy ? BtButtonVariant.accent : BtButtonVariant.primary,
+            // [BT-SEC-VAPT WBA-9] Only the account owner (Admin) can buy or change the plan.
+            label: !UserSession.isAdmin ? 'Only the account owner can change the plan' : canBuy ? '${selected.cta} · ${selected.price}${selected.period.startsWith('/') ? selected.period : ' ${selected.period}'}' : 'Current plan',
+            loading: sub.isPurchasing,
+            onPressed: (!UserSession.isAdmin || !canBuy || sub.isPurchasing) ? null : () => _onUpgrade(context, sub, selected),
           ),
         ),
       ]),
@@ -352,7 +404,42 @@ class _SubscriptionScreenContentState
         ]),
       );
 
-  Future<void> _onRefreshStatus(
+  Future<void> _onUpgrade(
+    BuildContext context,
+    SubscriptionProvider sub,
+    _PlanInfo plan,
+  ) async {
+    if (plan.productId == null) return;
+    if (sub.currentPlan == plan.plan) return;
+    Breadcrumbs.tap('Pay for plan');
+    final params = await sub.purchase(plan.productId!, isRecurring: _isAutoPay);
+    if (!context.mounted) return;
+    if (params == null) {
+      // Before: nothing happened when the payment couldn't be started.
+      btToast(context, sub.error.isNotEmpty ? sub.error : "Couldn't start the payment. Please try again.", error: true);
+      return;
+    }
+    final result = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => PaymentWebViewScreen(paymentParams: params),
+      ),
+    );
+    if (!context.mounted) return;
+    if (result == true || sub.isPaid) {
+      _showSuccessDialog(context, plan);
+    } else {
+      if (!sub.isPaid) {
+        btToast(
+          context,
+          sub.error.isNotEmpty ? sub.error : "Payment didn't go through. You haven't been upgraded.",
+          error: true,
+        );
+      }
+    }
+  }
+
+  Future<void> _onRestore(
     BuildContext context,
     SubscriptionProvider sub,
   ) async {
@@ -362,10 +449,14 @@ class _SubscriptionScreenContentState
       SnackBar(
         content: Text(
           sub.error.isEmpty
-              ? 'Active plan synced: ${sub.currentPlan.label}'
+              ? sub.isPaid
+                    ? 'Your ${sub.currentPlan.label} plan has been restored!'
+                    : 'No active subscriptions found.'
               : sub.error,
         ),
-        backgroundColor: sub.error.isEmpty ? AppColors.success : AppColors.error,
+        backgroundColor: sub.error.isEmpty
+            ? AppColors.success
+            : AppColors.error,
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         margin: const EdgeInsets.all(16),
@@ -445,14 +536,26 @@ class _SubscriptionScreenContentState
       },
     );
   }
+
+  Future<void> _showSuccessDialog(BuildContext context, _PlanInfo plan) async {
+    await showBtSuccess(
+      context,
+      kind: BtSuccessKind.check,
+      title: 'Welcome to ${plan.title}!',
+      message: 'Your subscription is now active.\nEnjoy all ${plan.title} features.',
+      doneLabel: 'Start Building',
+    );
+    if (!context.mounted) return;
+    Navigator.of(context).pop();
+  }
 }
 
-/// One read-only plan tier: title, Current / Most popular badge, price, tagline,
-/// and the plan's features (expanded on tap).
+/// One plan option: title, Current / Most popular badge, price, tagline,
+/// and the plan's features (expanded on the selected card).
 class _PlanCard extends StatelessWidget {
-  const _PlanCard({required this.info, required this.expanded, required this.isCurrent, required this.onTap});
+  const _PlanCard({required this.info, required this.selected, required this.isCurrent, required this.onTap});
   final _PlanInfo info;
-  final bool expanded;
+  final bool selected;
   final bool isCurrent;
   final VoidCallback onTap;
 
@@ -461,10 +564,10 @@ class _PlanCard extends StatelessWidget {
     final bt = context.bt;
     final people = info.maxUsers >= 9999 ? 'unlimited' : '${info.maxUsers}';
     return Semantics(
-      expanded: expanded,
+      selected: selected,
       child: BtPressable(
         onTap: onTap,
-        scale: .99,
+        scale: .98,
         child: AnimatedContainer(
           duration: Bt.fast,
           curve: Bt.ease,
@@ -472,14 +575,23 @@ class _PlanCard extends StatelessWidget {
           decoration: BoxDecoration(
             color: Bt.card,
             borderRadius: BorderRadius.circular(Bt.rCard),
-            border: Border.all(
-              color: isCurrent ? bt.accent : Bt.line,
-              width: isCurrent ? 2 : 1,
-            ),
-            boxShadow: expanded ? Bt.shadow : null,
+            border: Border.all(color: selected ? bt.accent : Bt.line, width: selected ? 2 : 1),
+            boxShadow: selected ? Bt.shadow : null,
           ),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
+              AnimatedContainer(
+                duration: Bt.fast,
+                width: 20,
+                height: 20,
+                margin: const EdgeInsets.only(right: 10),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: selected ? bt.accent : Colors.transparent,
+                  border: Border.all(color: selected ? bt.accent : Bt.inputBorder, width: 2),
+                ),
+                child: selected ? Icon(Icons.check_rounded, size: 13, color: bt.onAccent) : null,
+              ),
               Flexible(child: Text(info.title, style: BtText.headline(context))),
               if (isCurrent) ...[
                 const SizedBox(width: 8),
@@ -493,25 +605,19 @@ class _PlanCard extends StatelessWidget {
                 TextSpan(text: info.price, style: BtText.num(BtText.headline(context).copyWith(fontWeight: FontWeight.w700))),
                 TextSpan(text: info.period.startsWith('/') ? '/mo' : ' ${info.period}', style: BtText.caption(context, color: Bt.ink2).copyWith(fontSize: 12)),
               ])),
-              const SizedBox(width: 6),
-              Icon(
-                expanded ? Icons.keyboard_arrow_up_rounded : Icons.keyboard_arrow_down_rounded,
-                size: 20,
-                color: Bt.ink3,
-              ),
             ]),
             Padding(
-              padding: const EdgeInsets.only(top: 2),
+              padding: const EdgeInsets.only(left: 30, top: 2),
               child: Text('${info.maxProjectsLabel} · $people people', style: BtText.caption(context, color: Bt.ink2)),
             ),
             AnimatedSize(
               duration: Bt.medium,
               curve: Bt.ease,
               alignment: Alignment.topCenter,
-              child: !expanded
+              child: !selected
                   ? const SizedBox(width: double.infinity)
                   : Padding(
-                      padding: const EdgeInsets.only(top: 10),
+                      padding: const EdgeInsets.only(left: 30, top: 10),
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Text(info.tagline, style: BtText.subhead(context)),
                         const SizedBox(height: 8),

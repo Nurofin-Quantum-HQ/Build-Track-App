@@ -538,7 +538,7 @@ class _AddProjectScreenState extends State<AddProjectScreen> {
               const SizedBox(height: 8),
               Text(
                 'Your ${subProvider.currentPlan.label} plan allows up to $maxProjects projects. '
-                'You can manage your plan on the BuildTrack web portal (buildtrack.nurofin.com).',
+                'Upgrade to create more.',
                 textAlign: TextAlign.center,
                 style: BtText.subhead(ctx),
               ),
@@ -1848,7 +1848,7 @@ class _AddProjectScreenState extends State<AddProjectScreen> {
             TextButton(
               onPressed: () => Navigator.pushNamed(context, '/subscription'),
               style: TextButton.styleFrom(foregroundColor: Bt.amber, minimumSize: const Size(44, 40)),
-              child: const Text('View Plans', style: TextStyle(fontWeight: FontWeight.w600)),
+              child: const Text('Upgrade', style: TextStyle(fontWeight: FontWeight.w600)),
             ),
           ],
         ),

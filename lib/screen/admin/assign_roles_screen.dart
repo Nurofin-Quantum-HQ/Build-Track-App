@@ -363,7 +363,7 @@ class _AssignRolesScreenState extends State<AssignRolesScreen> {
             context,
             'Team Member Limit Reached',
             'Your ${subProvider.currentPlan.label} plan allows up to $maxUsers users. '
-                'Manage your plan on the BuildTrack web portal (buildtrack.nurofin.com) to add more team members.',
+                'Upgrade to add more team members.',
           );
           return;
         }
@@ -510,7 +510,7 @@ class _AssignRolesScreenState extends State<AssignRolesScreen> {
           TextButton(
             onPressed: () => Navigator.pushNamed(context, '/subscription'),
             style: TextButton.styleFrom(foregroundColor: bt.accentInk, minimumSize: const Size(44, 40)),
-            child: Text('View Plans', style: BtText.subhead(context, weight: FontWeight.w700, color: bt.accentInk)),
+            child: Text('Upgrade', style: BtText.subhead(context, weight: FontWeight.w700, color: bt.accentInk)),
           ),
         ],
       ),

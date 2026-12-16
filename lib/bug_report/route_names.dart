@@ -29,6 +29,7 @@ class RouteNames {
     '/cement-history': 'Material history',
     '/receipt-viewer': 'Receipt',
     '/fulfillment-payment': 'Payment',
+    '/payment-webview': 'Payment page',
     '/reports': 'Reports',
     '/report-insights': 'Report insights',
     '/project-report': 'Project report',
@@ -42,7 +43,7 @@ class RouteNames {
     '/logs': 'Transaction logs',
     '/profile': 'Account',
     '/edit-profile': 'Edit profile',
-    '/subscription': 'Plans and limits',
+    '/subscription': 'Plans and billing',
     '/my-reports': 'Your reports',
     '/sign-receipt': 'Sign receipt',
   };
