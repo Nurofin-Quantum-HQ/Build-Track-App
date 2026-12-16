@@ -226,7 +226,7 @@ class _PrivacyPolicyScreenState extends State<PrivacyPolicyScreen> {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'Governed by Nurofin Quantum Financials Labs Pvt. Ltd. Bengaluru, India. This policy details how we handle, store, protect, and respect your operational data.',
+                  'Governed by Nurofin Quantum Flux LLP (www.nurofin.com), Bengaluru, India. This policy details how we handle, store, protect, and respect your operational data.',
                   style: _font(
                     size: 13,
                     weight: FontWeight.w400,
@@ -240,7 +240,7 @@ class _PrivacyPolicyScreenState extends State<PrivacyPolicyScreen> {
                   runSpacing: 6,
                   children: [
                     _chip('Effective: 01-06-2026'),
-                    _chip('Updated: 15-09-2026'),
+                    _chip('Updated: 16-12-2026'),
                     _chip('India Jurisdiction'),
                   ],
                 ),
@@ -287,8 +287,8 @@ class _PrivacyPolicyScreenState extends State<PrivacyPolicyScreen> {
               Expanded(
                 child: _safeguardCard(
                   icon: Icons.lock_outline_rounded,
-                  title: 'Airpay Payments',
-                  desc: 'PCI-DSS direct payments. Zero card numbers stored on our servers.',
+                  title: 'Payment Gateway',
+                  desc: 'PCI-DSS compliant payment gateway. Zero card numbers stored on our servers.',
                 ),
               ),
             ],
@@ -300,7 +300,7 @@ class _PrivacyPolicyScreenState extends State<PrivacyPolicyScreen> {
                 child: _safeguardCard(
                   icon: Icons.smart_toy_outlined,
                   title: 'Stateless AI',
-                  desc: 'Groq inference processes voice/text with zero training retention.',
+                  desc: 'Stateless third-party AI processing with zero training retention on your data.',
                 ),
               ),
               const SizedBox(width: 10),
@@ -505,11 +505,17 @@ class _PrivacyPolicyScreenState extends State<PrivacyPolicyScreen> {
                   ],
                 ),
                 const SizedBox(height: 16),
-                _contactRow(Icons.person_outline, 'Officer Name', 'Vincent (Chief Executive Officer)'),
+                _contactRow(Icons.person_outline, 'Officer Name', 'Vincent Lucas (Chief Executive Officer)'),
                 const SizedBox(height: 8),
-                _contactRow(Icons.business_outlined, 'Entity', 'Nurofin Quantum Financials Labs Pvt. Ltd.'),
+                _contactRow(Icons.business_outlined, 'Entity', 'Nurofin Quantum Flux LLP'),
                 const SizedBox(height: 8),
-                _contactRow(Icons.pin_drop_outlined, 'Jurisdiction', 'Bengaluru, Karnataka, India'),
+                _contactRow(Icons.language_outlined, 'Website', 'www.nurofin.com'),
+                const SizedBox(height: 8),
+                _contactRow(
+                  Icons.pin_drop_outlined,
+                  'Address',
+                  'No. 68, Sy No. 133/1, 2nd Cross, 4th Main Road, Kithiganuru Village, Bidarahalli, Bengaluru, Karnataka - 560049, India',
+                ),
                 const SizedBox(height: 8),
                 InkWell(
                   onTap: () => _launchEmail('info.nurofin@gmail.com'),
@@ -650,10 +656,10 @@ const List<_PolicySection> _sections = [
   _PolicySection(
     id: 1,
     title: 'Introduction & Scope',
-    summary: 'Governed by Nurofin Quantum Financials Labs Pvt. Ltd. across Web Portal and Mobile Apps.',
+    summary: 'Governed by Nurofin Quantum Flux LLP (www.nurofin.com) across Web Portal and Mobile Apps.',
     details: [
       'This Privacy Policy governs the collection, processing, storage, and transfer of personal and operational data across BuildTrack.',
-      'Operated by Nurofin Quantum Financials Labs Private Limited, headquartered in Bengaluru, Karnataka, India.',
+      'Operated by Nurofin Quantum Flux LLP (www.nurofin.com), headquartered in Bengaluru, Karnataka, India.',
       'Applies to all construction companies, project managers, contractors, supervisors, site workers, and portal visitors.',
     ],
   ),
@@ -664,7 +670,7 @@ const List<_PolicySection> _sections = [
     details: [
       'Subscriber Organization as Data Fiduciary: The construction company controls site data, worker logs, materials, and expense entries.',
       'BuildTrack as Data Processor: We process operational project data strictly on behalf and instruction of the customer organization.',
-      'BuildTrack as Data Fiduciary: We act as fiduciary strictly for account registration, subscription billing, and system audit logs.',
+      'Nurofin Quantum Flux LLP as Data Fiduciary: We act as fiduciary strictly for account registration, subscription billing, and system audit logs.',
     ],
   ),
   _PolicySection(
@@ -703,9 +709,9 @@ const List<_PolicySection> _sections = [
   _PolicySection(
     id: 6,
     title: 'Financial & Payment Processing',
-    summary: 'Secured via Airpay Payment Gateway. Zero card details stored on BuildTrack servers.',
+    summary: 'Secured via licensed payment gateway. Zero card details stored on BuildTrack servers.',
     details: [
-      'All subscription transactions are processed directly by Airpay, a licensed, PCI-DSS Level 1 compliant gateway.',
+      'All subscription transactions are processed directly by an authorized, PCI-DSS Level 1 compliant third-party payment gateway.',
       'BuildTrack never stores, logs, or views credit/debit card numbers, CVV codes, net banking passwords, or UPI PINs.',
       'We retain only the gateway transaction reference ID, order number, plan tier, amount, and payment timestamp.',
     ],
@@ -724,11 +730,11 @@ const List<_PolicySection> _sections = [
   _PolicySection(
     id: 8,
     title: 'AI Processing & Third-Party Intelligence',
-    summary: 'Powered by Groq Inc. Stateless inference with zero training retention on customer data.',
+    summary: 'Stateless third-party AI inference with zero training retention on customer data.',
     details: [
-      'BuildTrack integrates Groq high-speed AI inference for speech transcription and chat analytics.',
+      'BuildTrack integrates third-party AI inference services for speech transcription and chat analytics.',
       'Voice audio snippets and transaction queries are sent over TLS 1.3 encryption for immediate inference.',
-      'Data is processed statelessly: Groq does not retain, store, or use your proprietary project data to train general models.',
+      'Data is processed statelessly: our AI service providers do not retain, store, or use your proprietary project data to train general models.',
     ],
   ),
   _PolicySection(
@@ -748,7 +754,8 @@ const List<_PolicySection> _sections = [
     summary: 'Zero data sales. Limited sharing strictly with essential infrastructure partners.',
     details: [
       'We do not sell, rent, monetize, or trade your personal or operational construction data to advertisers.',
-      'Authorized Infrastructure: Airpay (payments), Groq (AI inference), MongoDB Atlas (database), AWS/GCP (cloud hosting).',
+      'Authorized Infrastructure: Essential third-party service providers for cloud hosting, database storage, media delivery, transactional email, push notifications, analytics, AI processing, and payment gateway operations.',
+      'Third-Party Standards: All service providers process data solely on our instructions under strict confidentiality and equivalent data protection obligations, and are prohibited from selling personal data.',
       'Legal & Statutory: Disclosures made only when required by valid court order, subpoena, or law enforcement warrant.',
     ],
   ),
@@ -758,7 +765,7 @@ const List<_PolicySection> _sections = [
     summary: 'Retained during active subscription, plus statutory tax retention; permanent erasure on request.',
     details: [
       'Active Subscriptions: Operational records are retained during your subscription to power historical reporting.',
-      'Account Deletion: Upon workspace admin deletion, data is purged from active databases within 30 days.',
+      'Account Deletion: You can permanently delete your account inside the app (Account > Delete Account), on the web portal (Settings > Account), or via our public web deletion page (buildtrack.nurofin.com/delete-account). Active database records are purged within 30 days.',
       'Financial Compliance: Invoices and transaction receipts are retained for 7 years to satisfy Indian tax and accounting laws.',
     ],
   ),
@@ -841,12 +848,12 @@ const List<_PolicySection> _sections = [
   _PolicySection(
     id: 20,
     title: 'Grievance Officer & Statutory Contact',
-    summary: 'Officer Vincent (CEO), Nurofin Quantum Financials Labs, Bengaluru. 48-hour response guarantee.',
+    summary: 'Officer Vincent Lucas (CEO), Nurofin Quantum Flux LLP, Bengaluru. 48-hour response guarantee.',
     details: [
-      'Officer: Vincent (Chief Executive Officer).',
-      'Organization: Nurofin Quantum Financials Labs Private Limited.',
+      'Officer: Vincent Lucas (Chief Executive Officer).',
+      'Organization: Nurofin Quantum Flux LLP (www.nurofin.com).',
       'Email: info.nurofin@gmail.com.',
-      'Address: Bengaluru, Karnataka, India.',
+      'Address: No. 68, Sy No. 133/1, 2nd Cross, 4th Main Road, Kithiganuru Village, Bidarahalli, Bengaluru, Karnataka - 560049, India.',
       'Response SLA: Acknowledgment within 48 hours; resolution within 30 days.',
     ],
   ),
