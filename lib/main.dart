@@ -57,6 +57,7 @@ import 'package:buildtrack_mobile/screen/help/help_screen.dart';
 
 import 'package:buildtrack_mobile/services/auth_service.dart';
 import 'package:buildtrack_mobile/config/navigator_key.dart';
+import 'package:buildtrack_mobile/common/widgets/subscription_notice_dialog.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:buildtrack_mobile/bug_report/breadcrumbs.dart';
 import 'package:buildtrack_mobile/bug_report/bug_report_host.dart';
@@ -115,6 +116,18 @@ void main() {
       await ApiService.purgeOfflineQueue();
       final hasToken = await AuthService.isLoggedIn();
       final projectProvider = ProjectProvider();
+      final subscriptionProvider = SubscriptionProvider();
+      ApiService.onReadOnlyBlocked = (entitlement) {
+        subscriptionProvider.applyReadOnlyEntitlement(entitlement);
+        final ctx = globalNavigatorKey.currentContext;
+        if (ctx != null && ctx.mounted) {
+          SubscriptionNoticeCoordinator.maybeShow(
+            ctx,
+            subscriptionProvider,
+            forceShow: true,
+          );
+        }
+      };
       debugPrint('API Initialized: Endpoint is ${ApiService.baseUrl}');
       // Draw the app right away; the network checks run behind the splash
       // (_StartupGate) instead of before runApp (that could take ~2 minutes).
@@ -124,7 +137,7 @@ void main() {
             ChangeNotifierProvider<UserSession>.value(value: UserSession()),
             ChangeNotifierProvider(create: (_) => NavController()),
             ChangeNotifierProvider.value(value: projectProvider),
-            ChangeNotifierProvider(create: (_) => SubscriptionProvider()),
+            ChangeNotifierProvider.value(value: subscriptionProvider),
             ChangeNotifierProvider(create: (_) => InventoryProvider()),
             ChangeNotifierProvider(create: (_) => ThemeProvider()),
             ChangeNotifierProvider(create: (_) => HelpAssistantProvider()),

@@ -9,6 +9,7 @@ import 'package:provider/provider.dart';
 import 'package:buildtrack_mobile/common/widgets/scoped_showcase.dart';
 import 'package:showcaseview/showcaseview.dart';
 import 'package:buildtrack_mobile/controller/user_session.dart';
+import 'package:buildtrack_mobile/common/widgets/subscription_notice_dialog.dart';
 
 class _PlanInfo {
   const _PlanInfo({
@@ -211,11 +212,20 @@ class _SubscriptionScreenContentState
     final bt = context.bt;
     final current = _plans.firstWhere((p) => p.plan == sub.currentPlan, orElse: () => _plans.first);
     final upgradeable = _plans.where((p) => p.productId != null && p.plan != sub.currentPlan).toList();
+    final recommended = (sub.overLimit && sub.recommendedPlan != null)
+        ? _plans.where((p) => p.plan == sub.recommendedPlan && p.productId != null).firstOrNull
+        : null;
+    final defaultPlan = (recommended ??
+            upgradeable.where((u) => u.isHighlighted).firstOrNull ??
+            upgradeable.firstOrNull ??
+            current)
+        .plan;
     final selected = _plans.firstWhere(
-      (p) => p.plan == (_picked ?? (upgradeable.where((u) => u.isHighlighted).firstOrNull ?? upgradeable.firstOrNull ?? current).plan),
+      (p) => p.plan == (_picked ?? defaultPlan),
       orElse: () => current,
     );
-    final canBuy = selected.productId != null && selected.plan != sub.currentPlan;
+    final allowRenewCurrent = sub.expiringSoon || sub.status == SubscriptionStatus.expired;
+    final canBuy = selected.productId != null && (selected.plan != sub.currentPlan || allowRenewCurrent);
     final glass = Colors.white.withValues(alpha: .09);
     return Scaffold(
       backgroundColor: Bt.ground,
@@ -285,6 +295,10 @@ class _SubscriptionScreenContentState
           ]),
         ),
         children: [
+          if (sub.entitlementLoaded && sub.popupMode != 'none') ...[
+            _EntitlementBanner(sub: sub),
+            const SizedBox(height: 16),
+          ],
           if (sub.error.isNotEmpty) ...[
             _ErrorBanner(message: sub.error),
             const SizedBox(height: 16),
@@ -349,6 +363,7 @@ class _SubscriptionScreenContentState
                     info: _plans[i],
                     selected: _plans[i].plan == selected.plan,
                     isCurrent: _plans[i].plan == sub.currentPlan,
+                    isRecommended: sub.overLimit && _plans[i].plan == sub.recommendedPlan,
                     onTap: () => setState(() => _picked = _plans[i].plan),
                   ),
                 ),
@@ -553,10 +568,17 @@ class _SubscriptionScreenContentState
 /// One plan option: title, Current / Most popular badge, price, tagline,
 /// and the plan's features (expanded on the selected card).
 class _PlanCard extends StatelessWidget {
-  const _PlanCard({required this.info, required this.selected, required this.isCurrent, required this.onTap});
+  const _PlanCard({
+    required this.info,
+    required this.selected,
+    required this.isCurrent,
+    this.isRecommended = false,
+    required this.onTap,
+  });
   final _PlanInfo info;
   final bool selected;
   final bool isCurrent;
+  final bool isRecommended;
   final VoidCallback onTap;
 
   @override
@@ -596,6 +618,9 @@ class _PlanCard extends StatelessWidget {
               if (isCurrent) ...[
                 const SizedBox(width: 8),
                 const BtBadge(label: 'Current', tone: BtTone.green),
+              ] else if (isRecommended) ...[
+                const SizedBox(width: 8),
+                const BtBadge(label: 'Recommended', tone: BtTone.brand, dot: false),
               ] else if (info.isHighlighted) ...[
                 const SizedBox(width: 8),
                 const BtBadge(label: 'Most popular', tone: BtTone.brand, dot: false),
@@ -677,6 +702,47 @@ class _ErrorBanner extends StatelessWidget {
           const Icon(Icons.error_outline, color: Bt.red, size: 20),
           const SizedBox(width: 12),
           Expanded(child: Text(message, style: BtText.subhead(context, weight: FontWeight.w500, color: Bt.red))),
+        ],
+      ),
+    );
+  }
+}
+
+class _EntitlementBanner extends StatelessWidget {
+  const _EntitlementBanner({required this.sub});
+  final SubscriptionProvider sub;
+  @override
+  Widget build(BuildContext context) {
+    final content = buildSubscriptionNoticeContent(sub, isAdmin: UserSession.isAdmin);
+    final fg = content.isBlocking ? Bt.red : const Color(0xFF92400E);
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: content.isBlocking ? const Color(0xFFFEF2F2) : const Color(0xFFFFFBEB),
+        borderRadius: BorderRadius.circular(Bt.rCard),
+        border: Border.all(
+          color: content.isBlocking ? const Color(0xFFFECACA) : const Color(0xFFFDE68A),
+        ),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            content.isBlocking ? Icons.lock_outline_rounded : Icons.warning_amber_rounded,
+            color: fg,
+            size: 20,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(content.title, style: BtText.subhead(context, weight: FontWeight.w700, color: fg)),
+                const SizedBox(height: 4),
+                Text(content.message, style: BtText.caption(context, color: fg)),
+              ],
+            ),
+          ),
         ],
       ),
     );

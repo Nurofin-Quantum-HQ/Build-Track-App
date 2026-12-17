@@ -101,6 +101,22 @@ class SubscriptionProvider extends ChangeNotifier {
   bool _isLoading = false;
   String _error = '';
   DateTime? _expiryDate;
+  bool _entitlementLoaded = false;
+  bool _overLimit = false;
+  bool _isReadOnly = false;
+  String? _lockReason;
+  SubscriptionPlan? _recommendedPlan;
+  int? _recommendedPlanPrice;
+  int _projectCount = 0;
+  int _userCount = 0;
+  DateTime? _graceEndsAt;
+  int? _daysUntilLock;
+  bool _expiringSoon = false;
+  int? _daysUntilExpiry;
+  bool _isRecurring = true;
+  String? _expiredPlan;
+  DateTime? _expiredAt;
+  String _popupMode = 'none';
   SubscriptionPlan get currentPlan => _currentPlan;
   SubscriptionStatus get status => _status;
   bool get isPurchasing => _isPurchasing;
@@ -109,6 +125,22 @@ class SubscriptionProvider extends ChangeNotifier {
   DateTime? get expiryDate => _expiryDate;
   DateTime? get renewalDate => _expiryDate;
   bool get isPaid => _currentPlan != SubscriptionPlan.free;
+  bool get entitlementLoaded => _entitlementLoaded;
+  bool get overLimit => _overLimit;
+  bool get isReadOnly => _isReadOnly;
+  String? get lockReason => _lockReason;
+  SubscriptionPlan? get recommendedPlan => _recommendedPlan;
+  int? get recommendedPlanPrice => _recommendedPlanPrice;
+  int get projectCount => _projectCount;
+  int get userCount => _userCount;
+  DateTime? get graceEndsAt => _graceEndsAt;
+  int? get daysUntilLock => _daysUntilLock;
+  bool get expiringSoon => _expiringSoon;
+  int? get daysUntilExpiry => _daysUntilExpiry;
+  bool get isRecurring => _isRecurring;
+  String? get expiredPlan => _expiredPlan;
+  DateTime? get expiredAt => _expiredAt;
+  String get popupMode => _popupMode;
   Map<String, dynamic>? _pendingPaymentParams;
   Map<String, dynamic>? get pendingPaymentParams => _pendingPaymentParams;
   Future<void> fetchStatus() async {
@@ -155,6 +187,11 @@ class SubscriptionProvider extends ChangeNotifier {
         _currentPlan = SubscriptionPlan.free;
         _expiryDate = null;
         _status = SubscriptionStatus.unknown;
+      }
+      if (data != null && data['entitlement'] is Map) {
+        _parseEntitlement(Map<String, dynamic>.from(data['entitlement'] as Map));
+      } else {
+        _resetEntitlement();
       }
       _error = '';
       await _persistSubscription();
@@ -262,12 +299,68 @@ class SubscriptionProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  void _parseEntitlement(Map<String, dynamic> ent) {
+    _entitlementLoaded = true;
+    _overLimit = ent['overLimit'] == true;
+    _isReadOnly = ent['isReadOnly'] == true;
+    _lockReason = ent['lockReason']?.toString();
+    final rec = ent['recommendedPlan']?.toString();
+    _recommendedPlan =
+        (rec != null && rec.isNotEmpty) ? SubscriptionPlanX.fromString(rec) : null;
+    final recPrice = ent['recommendedPlanPrice'];
+    _recommendedPlanPrice = recPrice is num ? recPrice.toInt() : int.tryParse('$recPrice');
+    _projectCount = (ent['projectCount'] as num?)?.toInt() ?? 0;
+    _userCount = (ent['userCount'] as num?)?.toInt() ?? 0;
+    _graceEndsAt =
+        ent['graceEndsAt'] != null ? parseFlexibleDate(ent['graceEndsAt']) : null;
+    _daysUntilLock = (ent['daysUntilLock'] as num?)?.toInt();
+    _expiringSoon = ent['expiringSoon'] == true;
+    _daysUntilExpiry = (ent['daysUntilExpiry'] as num?)?.toInt();
+    _isRecurring = ent['isRecurring'] != false;
+    _expiredPlan = ent['expiredPlan']?.toString();
+    _expiredAt =
+        ent['expiredAt'] != null ? parseFlexibleDate(ent['expiredAt']) : null;
+    _popupMode = ent['popupMode']?.toString() ?? 'none';
+  }
+
+  void _resetEntitlement() {
+    _entitlementLoaded = false;
+    _overLimit = false;
+    _isReadOnly = false;
+    _lockReason = null;
+    _recommendedPlan = null;
+    _recommendedPlanPrice = null;
+    _projectCount = 0;
+    _userCount = 0;
+    _graceEndsAt = null;
+    _daysUntilLock = null;
+    _expiringSoon = false;
+    _daysUntilExpiry = null;
+    _isRecurring = true;
+    _expiredPlan = null;
+    _expiredAt = null;
+    _popupMode = 'none';
+  }
+
+  /// Apply an entitlement snapshot returned in a 403 SUBSCRIPTION_READ_ONLY error.
+  void applyReadOnlyEntitlement(Map<String, dynamic>? ent) {
+    if (ent != null) {
+      _parseEntitlement(ent);
+    } else {
+      _entitlementLoaded = true;
+      _isReadOnly = true;
+      if (_popupMode == 'none') _popupMode = 'over_limit_read_only';
+    }
+    notifyListeners();
+  }
+
   void clear() {
     _currentPlan = SubscriptionPlan.free;
     _status = SubscriptionStatus.unknown;
     _expiryDate = null;
     _error = '';
     _pendingPaymentParams = null;
+    _resetEntitlement();
     notifyListeners();
   }
 

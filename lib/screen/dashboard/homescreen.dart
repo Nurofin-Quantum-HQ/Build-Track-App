@@ -21,6 +21,8 @@ import 'package:showcaseview/showcaseview.dart';
 import 'package:buildtrack_mobile/controller/showcase_keys.dart';
 import 'package:buildtrack_mobile/controller/nav_controller.dart';
 import 'package:buildtrack_mobile/screen/dashboard/notifications_bell.dart';
+import 'package:buildtrack_mobile/controller/subscription_provider.dart';
+import 'package:buildtrack_mobile/common/widgets/subscription_notice_dialog.dart';
 
 String relativeTimeLabel(DateTime date) {
   final now = DateTime.now();
@@ -132,6 +134,27 @@ class _HomeScreenContentState extends State<_HomeScreenContent> {
   }
 
   bool _tourChecked = false;
+  bool _subscriptionNoticeChecked = false;
+
+  void _checkSubscriptionNotice(
+    ProjectProvider projects,
+    SubscriptionProvider sub,
+  ) {
+    if (_subscriptionNoticeChecked) return;
+    if (!projects.projectsLoaded || !sub.entitlementLoaded) return;
+    if (sub.popupMode == 'none') return;
+    // Skip auto-popup if a fresh account welcome tour prompt is about to open.
+    final willShowWelcomeTour = !UserSession.globalTourActive &&
+        projects.projects.isEmpty &&
+        !UserSession.hasAddedEntry &&
+        !UserSession.appTourPrompted;
+    if (willShowWelcomeTour) return;
+    _subscriptionNoticeChecked = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      SubscriptionNoticeCoordinator.maybeShow(context, sub);
+    });
+  }
 
   void _checkTour(ProjectProvider provider) {
     if (_tourChecked) return;
@@ -295,18 +318,28 @@ class _HomeScreenContentState extends State<_HomeScreenContent> {
 
   @override
   Widget build(BuildContext context) {
-    _checkTour(context.watch<ProjectProvider>());
+    final projectProvider = context.watch<ProjectProvider>();
+    final subscriptionProvider = context.watch<SubscriptionProvider>();
+    _checkTour(projectProvider);
+    _checkSubscriptionNotice(projectProvider, subscriptionProvider);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) context.read<NavController>().markCurrent('/home');
     });
     final top = _buildHeroTop(context);
     return Scaffold(
       backgroundColor: Bt.ground,
-      body: UserSession.isAdmin
-          ? _AdminDashboard(onEntryTap: _showEntryOptions, top: top)
-          : UserSession.isSupervisor
-              ? _SupervisorDashboard(top: top)
-              : _MasonDashboard(onEntryTap: _showEntryOptions, top: top),
+      body: Column(
+        children: [
+          const SubscriptionStatusBanner(),
+          Expanded(
+            child: UserSession.isAdmin
+                ? _AdminDashboard(onEntryTap: _showEntryOptions, top: top)
+                : UserSession.isSupervisor
+                    ? _SupervisorDashboard(top: top)
+                    : _MasonDashboard(onEntryTap: _showEntryOptions, top: top),
+          ),
+        ],
+      ),
       bottomNavigationBar: AppBottomNav(),
     );
   }

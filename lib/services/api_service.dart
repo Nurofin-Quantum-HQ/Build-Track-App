@@ -13,6 +13,10 @@ import 'package:buildtrack_mobile/common/utils/entry_names.dart';
 import 'package:buildtrack_mobile/bug_report/breadcrumbs.dart';
 
 class ApiService {
+  /// Optional hook registered at app startup to surface view-only entitlement
+  /// blocks returned with HTTP 403 (`code == 'SUBSCRIPTION_READ_ONLY'`).
+  static void Function(Map<String, dynamic>? entitlement)? onReadOnlyBlocked;
+
   static Future<bool> backupCsv() async {
     try {
       final response = await post('/transactions/backup-csv', {});
@@ -68,6 +72,18 @@ class ApiService {
     if (response.statusCode == 401) {
       AuthService.handleUnauthorized();
       throw Exception('Unauthorized');
+    }
+    if (response.statusCode == 403) {
+      try {
+        final decoded = jsonDecode(response.body);
+        if (decoded is Map && decoded['code'] == 'SUBSCRIPTION_READ_ONLY') {
+          final rawEnt = decoded['entitlement'];
+          final ent = rawEnt is Map
+              ? Map<String, dynamic>.from(rawEnt)
+              : null;
+          onReadOnlyBlocked?.call(ent);
+        }
+      } catch (_) {}
     }
   }
 
