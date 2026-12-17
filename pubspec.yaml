@@ -1,7 +1,7 @@
 name: buildtrack_mobile
 description: "A new Flutter project."
 publish_to: 'none' 
-version: 1.1.6+91
+version: 1.1.7+92
 
 environment:
   sdk: ^3.11.1
