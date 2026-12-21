@@ -355,8 +355,10 @@ class _AssignRolesScreenState extends State<AssignRolesScreen> {
         final List raw = decoded is List
             ? decoded
             : (decoded['users'] ?? decoded['data'] ?? []) as List;
-        final currentUserCount = raw.length;
-        final maxUsers = subProvider.currentPlan.maxUsers;
+        final currentUserCount = raw
+            .where((u) => u is! Map || u['isActive'] != false)
+            .length;
+        final maxUsers = subProvider.effectiveMaxUsers;
         if (maxUsers != -1 && currentUserCount >= maxUsers) {
           if (!mounted) return;
           _showUpgradeDialog(

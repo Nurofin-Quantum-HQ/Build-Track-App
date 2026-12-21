@@ -109,6 +109,8 @@ class SubscriptionProvider extends ChangeNotifier {
   int? _recommendedPlanPrice;
   int _projectCount = 0;
   int _userCount = 0;
+  int? _maxProjects;
+  int? _maxUsers;
   DateTime? _graceEndsAt;
   int? _daysUntilLock;
   bool _expiringSoon = false;
@@ -133,6 +135,8 @@ class SubscriptionProvider extends ChangeNotifier {
   int? get recommendedPlanPrice => _recommendedPlanPrice;
   int get projectCount => _projectCount;
   int get userCount => _userCount;
+  int get effectiveMaxProjects => _maxProjects ?? _currentPlan.maxProjects;
+  int get effectiveMaxUsers => _maxUsers ?? _currentPlan.maxUsers;
   DateTime? get graceEndsAt => _graceEndsAt;
   int? get daysUntilLock => _daysUntilLock;
   bool get expiringSoon => _expiringSoon;
@@ -372,12 +376,18 @@ class SubscriptionProvider extends ChangeNotifier {
     _isReadOnly = ent['isReadOnly'] == true;
     _lockReason = ent['lockReason']?.toString();
     final rec = ent['recommendedPlan']?.toString();
-    _recommendedPlan =
-        (rec != null && rec.isNotEmpty) ? SubscriptionPlanX.fromString(rec) : null;
-    final recPrice = ent['recommendedPlanPrice'];
-    _recommendedPlanPrice = recPrice is num ? recPrice.toInt() : int.tryParse('$recPrice');
+    if (_overLimit && rec != null && rec.isNotEmpty) {
+      _recommendedPlan = SubscriptionPlanX.fromString(rec);
+      final recPrice = ent['recommendedPlanPrice'];
+      _recommendedPlanPrice = recPrice is num ? recPrice.toInt() : int.tryParse('$recPrice');
+    } else {
+      _recommendedPlan = null;
+      _recommendedPlanPrice = null;
+    }
     _projectCount = (ent['projectCount'] as num?)?.toInt() ?? 0;
     _userCount = (ent['userCount'] as num?)?.toInt() ?? 0;
+    _maxProjects = (ent['maxProjects'] as num?)?.toInt();
+    _maxUsers = (ent['maxUsers'] as num?)?.toInt();
     _graceEndsAt =
         ent['graceEndsAt'] != null ? parseFlexibleDate(ent['graceEndsAt']) : null;
     _daysUntilLock = (ent['daysUntilLock'] as num?)?.toInt();
@@ -399,6 +409,8 @@ class SubscriptionProvider extends ChangeNotifier {
     _recommendedPlanPrice = null;
     _projectCount = 0;
     _userCount = 0;
+    _maxProjects = null;
+    _maxUsers = null;
     _graceEndsAt = null;
     _daysUntilLock = null;
     _expiringSoon = false;

@@ -509,7 +509,7 @@ class _AddProjectScreenState extends State<AddProjectScreen> {
       context,
       listen: false,
     );
-    final maxProjects = subProvider.currentPlan.maxProjects;
+    final maxProjects = subProvider.effectiveMaxProjects;
     final currentCount = projectProvider.projects.length;
     if (maxProjects != -1 && currentCount >= maxProjects) {
       showDialog(

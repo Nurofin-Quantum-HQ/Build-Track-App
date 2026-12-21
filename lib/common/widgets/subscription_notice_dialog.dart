@@ -23,8 +23,10 @@ SubscriptionNoticeContent buildSubscriptionNoticeContent(
   SubscriptionProvider sub, {
   required bool isAdmin,
 }) {
-  final recLabel = sub.recommendedPlan?.label ?? 'Starter';
-  final recPrice = sub.recommendedPlanPrice != null
+  final recLabel = sub.overLimit
+      ? (sub.recommendedPlan?.label ?? sub.currentPlan.label)
+      : sub.currentPlan.label;
+  final recPrice = sub.overLimit && sub.recommendedPlanPrice != null
       ? ' (\u20B9${sub.recommendedPlanPrice}/mo)'
       : '';
   final usageLine =
