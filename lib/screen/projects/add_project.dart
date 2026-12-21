@@ -1825,7 +1825,7 @@ class _AddProjectScreenState extends State<AddProjectScreen> {
     final subProvider = context.watch<SubscriptionProvider>();
     final projectProvider = context.watch<ProjectProvider>();
     final plan = subProvider.currentPlan;
-    final maxProjects = plan.maxProjects;
+    final maxProjects = subProvider.effectiveMaxProjects;
     final currentCount = projectProvider.projects.length;
     if (maxProjects == -1 || currentCount < maxProjects) {
       return const SizedBox.shrink();

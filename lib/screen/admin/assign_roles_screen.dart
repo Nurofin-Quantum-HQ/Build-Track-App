@@ -492,9 +492,10 @@ class _AssignRolesScreenState extends State<AssignRolesScreen> {
     );
   }
   Widget _subscriptionWarning(SubscriptionPlan plan) {
-    final limitStr = plan == SubscriptionPlan.enterprise
+    final maxUsers = context.read<SubscriptionProvider>().effectiveMaxUsers;
+    final limitStr = maxUsers == -1 || maxUsers >= 999999
         ? 'Unlimited'
-        : '${plan.maxUsers} Users';
+        : '$maxUsers Users';
     final bt = context.bt;
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 4, 4, 4),
