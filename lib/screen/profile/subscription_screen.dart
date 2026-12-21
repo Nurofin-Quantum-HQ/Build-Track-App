@@ -614,18 +614,23 @@ class _PlanCard extends StatelessWidget {
                 ),
                 child: selected ? Icon(Icons.check_rounded, size: 13, color: bt.onAccent) : null,
               ),
-              Flexible(child: Text(info.title, style: BtText.headline(context))),
-              if (isCurrent) ...[
-                const SizedBox(width: 8),
-                const BtBadge(label: 'Current', tone: BtTone.green),
-              ] else if (isRecommended) ...[
-                const SizedBox(width: 8),
-                const BtBadge(label: 'Recommended', tone: BtTone.brand, dot: false),
-              ] else if (info.isHighlighted) ...[
-                const SizedBox(width: 8),
-                const BtBadge(label: 'Most popular', tone: BtTone.brand, dot: false),
-              ],
-              const Spacer(),
+              Expanded(
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(info.title, maxLines: 1, softWrap: false, style: BtText.headline(context)),
+                    if (isCurrent)
+                      const BtBadge(label: 'Current', tone: BtTone.green)
+                    else if (isRecommended)
+                      const BtBadge(label: 'Recommended', tone: BtTone.brand, dot: false)
+                    else if (info.isHighlighted)
+                      const BtBadge(label: 'Most popular', tone: BtTone.brand, dot: false),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
               Text.rich(TextSpan(children: [
                 TextSpan(text: info.price, style: BtText.num(BtText.headline(context).copyWith(fontWeight: FontWeight.w700))),
                 TextSpan(text: info.period.startsWith('/') ? '/mo' : ' ${info.period}', style: BtText.caption(context, color: Bt.ink2).copyWith(fontSize: 12)),
