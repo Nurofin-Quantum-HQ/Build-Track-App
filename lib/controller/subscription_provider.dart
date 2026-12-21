@@ -170,18 +170,24 @@ class SubscriptionProvider extends ChangeNotifier {
     try {
       final data = await BillingService.fetchStatus();
       if (data != null && data['hasSubscription'] == true) {
-        _currentPlan = SubscriptionPlanX.fromString(data['plan']?.toString());
+        final rawStatus = (data['status'] ?? 'active').toString().toLowerCase().trim();
         if (data['endDate'] != null) {
           _expiryDate = parseFlexibleDate(data['endDate']);
         } else {
           _expiryDate = null;
         }
-        if (_expiryDate != null && _expiryDate!.isAfter(DateTime.now())) {
+        if (rawStatus == 'active' &&
+            (_expiryDate == null || _expiryDate!.isAfter(DateTime.now()))) {
+          _currentPlan = SubscriptionPlanX.fromString(data['plan']?.toString());
           _status = SubscriptionStatus.active;
-        } else if (_expiryDate != null) {
+        } else if (rawStatus == 'expired' ||
+            (_expiryDate != null && !_expiryDate!.isAfter(DateTime.now()))) {
+          _currentPlan = SubscriptionPlan.free;
           _status = SubscriptionStatus.expired;
         } else {
-          _status = SubscriptionStatus.active;
+          // pending / failed / cancelled must never show as active paid access
+          _currentPlan = SubscriptionPlan.free;
+          _status = SubscriptionStatus.unknown;
         }
       } else {
         _currentPlan = SubscriptionPlan.free;
@@ -217,6 +223,7 @@ class SubscriptionProvider extends ChangeNotifier {
         return null;
       }
       _pendingPaymentParams = params;
+      _pendingOrderId = params['orderId']?.toString();
       return params;
     } catch (e) {
       _error = e.toString().replaceAll('Exception: ', '');
@@ -259,12 +266,66 @@ class SubscriptionProvider extends ChangeNotifier {
     }
   }
 
-  Future<bool> verifyPayment({int maxRetries = 18, Duration delay = const Duration(seconds: 2)}) async {
+  String? _pendingOrderId;
+  String? get pendingOrderId => _pendingOrderId;
+
+  Future<bool> verifyPayment({
+    String? orderId,
+    int maxRetries = 18,
+    Duration delay = const Duration(seconds: 2),
+  }) async {
     _isLoading = true;
     notifyListeners();
+    final targetOrderId = (orderId ?? _pendingOrderId)?.trim();
+    if (targetOrderId != null && targetOrderId.isNotEmpty) {
+      for (int attempt = 0; attempt < maxRetries; attempt++) {
+        try {
+          final order = await BillingService.fetchOrderStatus(targetOrderId);
+          final orderStatus = (order?['status'] ?? '').toString().toUpperCase();
+          if (orderStatus == 'PAID') {
+            await _fetchStatusFromNetwork();
+            _error = '';
+            _isLoading = false;
+            notifyListeners();
+            return true;
+          }
+          if (orderStatus == 'FAILED') {
+            _error = 'Payment failed. Your subscription was not activated.';
+            await _fetchStatusFromNetwork();
+            _isLoading = false;
+            notifyListeners();
+            return false;
+          }
+          if (orderStatus == 'CANCELLED') {
+            _error = 'Payment was cancelled. Your subscription was not activated.';
+            await _fetchStatusFromNetwork();
+            _isLoading = false;
+            notifyListeners();
+            return false;
+          }
+          if (orderStatus == 'MANDATE_AUTHORIZED') {
+            _error =
+                'AutoPay mandate was authorized, but the payment has not been confirmed yet.';
+          }
+        } catch (_) {
+          // Transient error; continue polling until retries expire
+        }
+        if (attempt < maxRetries - 1) {
+          await Future.delayed(delay);
+        }
+      }
+      await _fetchStatusFromNetwork();
+      _isLoading = false;
+      notifyListeners();
+      return false;
+    }
+
+    // Fallback when no orderId was captured: refresh server status but never
+    // treat a pre-existing paid plan as proof that a new attempt succeeded.
+    final beforePlan = _currentPlan;
     for (int attempt = 0; attempt < maxRetries; attempt++) {
       await _fetchStatusFromNetwork();
-      if (isPaid && currentPlan != SubscriptionPlan.free) {
+      if (isPaid && _currentPlan != SubscriptionPlan.free && beforePlan == SubscriptionPlan.free) {
         _error = '';
         _isLoading = false;
         notifyListeners();
@@ -276,19 +337,25 @@ class SubscriptionProvider extends ChangeNotifier {
     }
     _isLoading = false;
     notifyListeners();
-    return isPaid && currentPlan != SubscriptionPlan.free;
+    return false;
   }
 
-  Future<bool> handlePaymentResult(bool success) async {
+  Future<bool> handlePaymentResult(bool success, {String? orderId}) async {
+    final targetOrderId = orderId ?? _pendingOrderId ?? _pendingPaymentParams?['orderId']?.toString();
     _pendingPaymentParams = null;
-    // Always poll network to verify because payment webhooks / GPay can take up to 30 seconds to settle
-    final verified = await verifyPayment(maxRetries: 18, delay: const Duration(seconds: 2));
+    _pendingOrderId = null;
+
+    final verified = await verifyPayment(
+      orderId: targetOrderId,
+      maxRetries: success ? 18 : 6,
+      delay: const Duration(seconds: 2),
+    );
     if (verified) {
       _error = '';
       return true;
     }
-    if (!success) {
-      _error = 'Payment was not completed. Please try again.';
+    if (_error.isEmpty && !success) {
+      _error = 'Payment was not completed. Your subscription was not activated.';
     }
     notifyListeners();
     return false;

@@ -66,8 +66,9 @@ class _PaymentWebViewScreenState extends State<PaymentWebViewScreen> with Widget
             // [BT-SEC-VAPT WBC-8] exact host + path, not url.contains().
             if (uri.scheme == 'https' && uri.host == _ownWebHost && uri.path.startsWith('/subscription')) {
               final status = uri.queryParameters['status'];
-              final mayBeSuccess = status == 'success' || status == 'pending';
-              _handlePaymentReturn(mayBeSuccess);
+              final returnedOrderId = uri.queryParameters['orderid'] ?? widget.paymentParams['orderId']?.toString();
+              final mayBeSuccess = status == 'success';
+              _handlePaymentReturn(mayBeSuccess, orderId: returnedOrderId);
               return NavigationDecision.prevent;
             }
             if (uri.scheme == 'https' &&
@@ -145,7 +146,7 @@ class _PaymentWebViewScreenState extends State<PaymentWebViewScreen> with Widget
     final StringBuffer inputFields = StringBuffer();
 
     p.forEach((key, value) {
-      if (key != 'airpayUrl') {
+      if (key != 'airpayUrl' && key != 'orderId') {
         final name = key.toString();
         if (!_formFieldName.hasMatch(name)) return; // never emit an unexpected attribute name
         inputFields.write(
@@ -187,10 +188,13 @@ class _PaymentWebViewScreenState extends State<PaymentWebViewScreen> with Widget
 ''';
   }
 
-  Future<void> _handlePaymentReturn(bool mayBeSuccess) async {
+  Future<void> _handlePaymentReturn(bool mayBeSuccess, {String? orderId}) async {
     if (_isVerifying) return;
     if (mounted) setState(() => _isVerifying = true);
-    final verified = await context.read<SubscriptionProvider>().handlePaymentResult(mayBeSuccess);
+    final resolvedOrderId = orderId ?? widget.paymentParams['orderId']?.toString();
+    final verified = await context
+        .read<SubscriptionProvider>()
+        .handlePaymentResult(mayBeSuccess, orderId: resolvedOrderId);
     if (mounted) Navigator.of(context).pop(verified);
   }
 

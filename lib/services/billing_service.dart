@@ -32,7 +32,11 @@ class BillingService {
       if (response.statusCode == 200) {
         final data = json.decode(response.body) as Map<String, dynamic>;
         if (data['success'] == true) {
-          return data['paymentParams'] as Map<String, dynamic>;
+          final params = Map<String, dynamic>.from(data['paymentParams'] as Map);
+          if (data['orderId'] != null) {
+            params['orderId'] = data['orderId'].toString();
+          }
+          return params;
         }
         return null;
       } else if (response.statusCode == 422) {
@@ -56,6 +60,19 @@ class BillingService {
       return json.decode(response.body) as Map<String, dynamic>;
     }
     throw Exception('Subscription status failed (HTTP ${response.statusCode})');
+  }
+
+  /// Fetches the authoritative status of a specific initiated payment order.
+  static Future<Map<String, dynamic>?> fetchOrderStatus(String orderId) async {
+    final response = await ApiService.get(
+      '/subscriptions/orders/${Uri.encodeComponent(orderId)}',
+      timeout: const Duration(seconds: 15),
+    );
+    if (response.statusCode == 200) {
+      return json.decode(response.body) as Map<String, dynamic>;
+    }
+    if (response.statusCode == 404) return null;
+    throw Exception('Order status failed (HTTP ${response.statusCode})');
   }
 
   static Future<bool> cancelSubscription() async {
