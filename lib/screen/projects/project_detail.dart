@@ -854,6 +854,7 @@ class _TrackerPhaseCard extends StatelessWidget {
                               onReorder: onReorderActivities!,
                               itemBuilder: (context, i) => _TrackerActivityRow(
                                 key: ValueKey('act_${phase.activities[i].id}'),
+                                number: i + 1,
                                 activity: phase.activities[i],
                                 project: project,
                                 phase: phase,
@@ -870,6 +871,7 @@ class _TrackerPhaseCard extends StatelessWidget {
                             for (var i = 0; i < phase.activities.length; i++)
                               _TrackerActivityRow(
                                 key: ValueKey('act_${phase.activities[i].id}'),
+                                number: i + 1,
                                 activity: phase.activities[i],
                                 project: project,
                                 phase: phase,
@@ -950,6 +952,7 @@ class _RailPainter extends CustomPainter {
 class _TrackerActivityRow extends StatefulWidget {
   const _TrackerActivityRow({
     super.key,
+    this.number,
     required this.activity,
     required this.project,
     required this.phase,
@@ -963,6 +966,7 @@ class _TrackerActivityRow extends StatefulWidget {
   });
   bool get canUpdate => onToggle != null;
   final bool canEditTracker;
+  final int? number;
   final int? dragIndex;
   final int collapseToken;
   final ProjectActivity activity;
@@ -1340,11 +1344,25 @@ class _TrackerActivityRowState extends State<_TrackerActivityRow> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            widget.activity.name,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: BtText.body(context, weight: FontWeight.w500, color: done ? Bt.ink2 : Bt.ink).copyWith(fontSize: 15),
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              if (widget.number != null) ...[
+                                Text(
+                                  '${widget.number}.',
+                                  style: BtText.num(BtText.body(context, weight: FontWeight.w600, color: Bt.ink3).copyWith(fontSize: 14)),
+                                ),
+                                const SizedBox(width: 6),
+                              ],
+                              Expanded(
+                                child: Text(
+                                  widget.activity.name,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: BtText.body(context, weight: FontWeight.w500, color: done ? Bt.ink2 : Bt.ink).copyWith(fontSize: 15),
+                                ),
+                              ),
+                            ],
                           ),
                           const SizedBox(height: 2),
                           Text(
