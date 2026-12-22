@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:developer' as dev;
+import 'dart:math';
 import 'package:buildtrack_mobile/models/project_model.dart';
 import 'package:buildtrack_mobile/common/utils/date_parse.dart';
 import '../models/phase_model.dart';
@@ -1270,6 +1271,209 @@ class ProjectProvider extends ChangeNotifier {
       return false;
     }
   }
+  Future<bool> _persistSelectedPhases(
+    String projectId,
+    List<ProjectPhase> phases,
+  ) async {
+    final projectIndex = _projects.indexWhere((p) => p.id == projectId);
+    if (projectIndex == -1) return false;
+    final project = _projects[projectIndex];
+    final completedKeys = <String>[];
+    var totalCount = 0;
+    for (final ph in phases) {
+      for (final a in ph.activities) {
+        totalCount++;
+        if (a.completed) completedKeys.add(a.id);
+      }
+    }
+    final progress = totalCount > 0 ? (completedKeys.length / totalCount) : 0.0;
+    final updated = project.copyWith(
+      selectedPhases: phases,
+      completedActivityKeys: completedKeys,
+      progress: progress,
+    );
+    _projects[projectIndex] = updated;
+    if (_selectedProject?.id == projectId) _selectedProject = updated;
+    notifyListeners();
+    try {
+      final response = await ApiService.put(
+        '/projects/$projectId',
+        {
+          'selectedPhases': phases.map((ph) => ph.toJson()).toList(),
+          'completedActivityKeys': completedKeys,
+          'progress': double.parse(progress.toStringAsFixed(4)),
+        },
+      );
+      if (response.statusCode == 200 || response.statusCode == 204) {
+        if (response.statusCode == 200 && response.body.isNotEmpty) {
+          try {
+            final data = jsonDecode(response.body);
+            final projData = data['project'] ?? data['data'];
+            if (projData != null && projData is Map<String, dynamic>) {
+              final newProject = ProjectModel.fromJson(projData);
+              _projects[projectIndex] = newProject;
+              if (_selectedProject?.id == projectId) {
+                _selectedProject = newProject;
+              }
+              notifyListeners();
+            }
+          } catch (e) {
+            dev.log('[DEBUG] _persistSelectedPhases parse error: $e');
+          }
+        }
+        _lastSaveError = null;
+        return true;
+      } else {
+        _lastSaveError = _serverMessage(response);
+        _projects[projectIndex] = project;
+        if (_selectedProject?.id == projectId) _selectedProject = project;
+        notifyListeners();
+        return false;
+      }
+    } catch (e) {
+      dev.log('[DEBUG] _persistSelectedPhases error: $e');
+      _lastSaveError = 'Network error — not saved. Check your connection and try again.';
+      _projects[projectIndex] = project;
+      if (_selectedProject?.id == projectId) _selectedProject = project;
+      notifyListeners();
+      return false;
+    }
+  }
+
+  Future<bool> addCustomActivity(
+    String projectId,
+    String phaseId,
+    String name,
+  ) async {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) {
+      _lastSaveError = 'Enter an activity name.';
+      return false;
+    }
+    final projectIndex = _projects.indexWhere((p) => p.id == projectId);
+    if (projectIndex == -1) return false;
+    final phases = List<ProjectPhase>.from(_projects[projectIndex].selectedPhases ?? []);
+    final pIdx = phases.indexWhere((ph) => ph.id == phaseId);
+    if (pIdx == -1) return false;
+    final phase = phases[pIdx];
+    final dup = phase.activities.any(
+      (a) => a.name.trim().toLowerCase() == trimmed.toLowerCase(),
+    );
+    if (dup) {
+      _lastSaveError = 'This phase already has an activity with this name.';
+      return false;
+    }
+    final randSuffix = Random().nextInt(0xFFFFFF).toRadixString(36);
+    final newAct = ProjectActivity(
+      id: '$phaseId::custom_act_${DateTime.now().millisecondsSinceEpoch}_$randSuffix',
+      name: trimmed,
+      isCustom: true,
+      completed: false,
+      budgetMaterial: 0.0,
+      budgetLabour: 0.0,
+      budgetEquipment: 0.0,
+      notes: '',
+      photos: const [],
+    );
+    phases[pIdx] = phase.copyWith(
+      activities: [...phase.activities, newAct],
+    );
+    return _persistSelectedPhases(projectId, phases);
+  }
+
+  Future<bool> updatePhaseName(
+    String projectId,
+    String phaseId,
+    String name,
+  ) async {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) {
+      _lastSaveError = 'Enter a phase name.';
+      return false;
+    }
+    final projectIndex = _projects.indexWhere((p) => p.id == projectId);
+    if (projectIndex == -1) return false;
+    final phases = List<ProjectPhase>.from(_projects[projectIndex].selectedPhases ?? []);
+    final dup = phases.any(
+      (ph) => ph.id != phaseId && ph.phaseName.trim().toLowerCase() == trimmed.toLowerCase(),
+    );
+    if (dup) {
+      _lastSaveError = 'A phase with this name already exists.';
+      return false;
+    }
+    final pIdx = phases.indexWhere((ph) => ph.id == phaseId);
+    if (pIdx == -1) return false;
+    phases[pIdx] = phases[pIdx].copyWith(phaseName: trimmed, isCustom: true);
+    return _persistSelectedPhases(projectId, phases);
+  }
+
+  Future<bool> updateActivityDetails(
+    String projectId,
+    String phaseId,
+    String activityId, {
+    required String name,
+    required bool completed,
+    DateTime? completedAt,
+    required String notes,
+    required double budgetMaterial,
+    required double budgetLabour,
+    required double budgetEquipment,
+  }) async {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) {
+      _lastSaveError = 'Enter an activity name.';
+      return false;
+    }
+    final projectIndex = _projects.indexWhere((p) => p.id == projectId);
+    if (projectIndex == -1) return false;
+    final phases = List<ProjectPhase>.from(_projects[projectIndex].selectedPhases ?? []);
+    final pIdx = phases.indexWhere((ph) => ph.id == phaseId);
+    if (pIdx == -1) return false;
+    final phase = phases[pIdx];
+    final aIdx = phase.activities.indexWhere((a) => a.id == activityId);
+    if (aIdx == -1) return false;
+    final dup = phase.activities.any(
+      (a) => a.id != activityId && a.name.trim().toLowerCase() == trimmed.toLowerCase(),
+    );
+    if (dup) {
+      _lastSaveError = 'This phase already has an activity with this name.';
+      return false;
+    }
+    final current = phase.activities[aIdx];
+    final renamed = trimmed != current.name.trim();
+    final updatedActivities = List<ProjectActivity>.from(phase.activities);
+    updatedActivities[aIdx] = current.copyWith(
+      name: trimmed,
+      isCustom: renamed ? true : current.isCustom,
+      completed: completed,
+      completedAt: completed ? (completedAt ?? current.completedAt ?? DateTime.now()) : null,
+      clearCompletedAt: !completed,
+      notes: notes,
+      budgetMaterial: budgetMaterial,
+      budgetLabour: budgetLabour,
+      budgetEquipment: budgetEquipment,
+    );
+    phases[pIdx] = phase.copyWith(activities: updatedActivities);
+    return _persistSelectedPhases(projectId, phases);
+  }
+
+  Future<bool> deleteActivity(
+    String projectId,
+    String phaseId,
+    String activityId,
+  ) async {
+    final projectIndex = _projects.indexWhere((p) => p.id == projectId);
+    if (projectIndex == -1) return false;
+    final phases = List<ProjectPhase>.from(_projects[projectIndex].selectedPhases ?? []);
+    final pIdx = phases.indexWhere((ph) => ph.id == phaseId);
+    if (pIdx == -1) return false;
+    final phase = phases[pIdx];
+    phases[pIdx] = phase.copyWith(
+      activities: phase.activities.where((a) => a.id != activityId).toList(),
+    );
+    return _persistSelectedPhases(projectId, phases);
+  }
+
   Future<void> addEntry(
     EntryModel entry, {
     String? brand,

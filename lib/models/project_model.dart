@@ -328,6 +328,8 @@ class ProjectActivity {
       (budgetLabour ?? 0.0) +
       (budgetEquipment ?? 0.0);
   ProjectActivity copyWith({
+    String? name,
+    bool? isCustom,
     bool? completed,
     DateTime? completedAt,
     bool clearCompletedAt = false,
@@ -352,8 +354,8 @@ class ProjectActivity {
   }) {
     return ProjectActivity(
       id: id,
-      name: name,
-      isCustom: isCustom,
+      name: name ?? this.name,
+      isCustom: isCustom ?? this.isCustom,
       completed: completed ?? this.completed,
       completedAt: clearCompletedAt ? null : (completedAt ?? this.completedAt),
       notes: notes ?? this.notes,
@@ -538,11 +540,15 @@ class ProjectPhase {
   }) : activities = activities ?? [];
   int get totalCount => activities.length;
   int get completedCount => activities.where((a) => a.completed).length;
-  ProjectPhase copyWith({List<ProjectActivity>? activities}) {
+  ProjectPhase copyWith({
+    String? phaseName,
+    bool? isCustom,
+    List<ProjectActivity>? activities,
+  }) {
     return ProjectPhase(
       id: id,
-      phaseName: phaseName,
-      isCustom: isCustom,
+      phaseName: phaseName ?? this.phaseName,
+      isCustom: isCustom ?? this.isCustom,
       isExpanded: isExpanded,
       activities: activities ?? List<ProjectActivity>.from(this.activities),
     );

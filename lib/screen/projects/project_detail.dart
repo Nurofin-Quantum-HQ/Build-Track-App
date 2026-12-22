@@ -122,6 +122,7 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
     }
     _checkMyTask(project.id);
     final canUpdate = RoleManager.canSubmitProjectUpdate || _hasMyTask;
+    final canEditTracker = RoleManager.isAdmin || RoleManager.canEditProject || RoleManager.canManageTeam;
     final selectedPhases = project.selectedPhases;
     final hasNewTracker = selectedPhases != null && selectedPhases.isNotEmpty;
     final int trackerTotal = hasNewTracker
@@ -199,6 +200,7 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
                   }
                 }),
                 canUpdate: canUpdate,
+                canEditTracker: canEditTracker,
                 onToggleActivity: (activity) => _toggleActivity(project, activity),
               )
           else
@@ -644,9 +646,11 @@ class _TrackerPhaseCard extends StatelessWidget {
     required this.onToggleExpand,
     required this.onToggleActivity,
     this.canUpdate = true,
+    this.canEditTracker = false,
   });
   /// False → no tick / "Update progress" controls (the user can't save them).
   final bool canUpdate;
+  final bool canEditTracker;
   final int index;
   final ProjectPhase phase;
   final ProjectModel project;
@@ -760,6 +764,43 @@ class _TrackerPhaseCard extends StatelessWidget {
                               isFirst: i == 0,
                               isLast: i == phase.activities.length - 1,
                               onToggle: canUpdate ? () => onToggleActivity(phase.activities[i]) : null,
+                              canEditTracker: canEditTracker,
+                            ),
+                          if (canEditTracker)
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                              child: Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                children: [
+                                  BtButton(
+                                    label: 'Add activity',
+                                    icon: Icons.add_rounded,
+                                    small: true,
+                                    expand: false,
+                                    variant: BtButtonVariant.secondary,
+                                    onPressed: () => _showPhaseNameSheet(
+                                      context,
+                                      projectId: project.id,
+                                      phase: phase,
+                                      isAddActivity: true,
+                                    ),
+                                  ),
+                                  BtButton(
+                                    label: 'Edit phase',
+                                    icon: Icons.edit_outlined,
+                                    small: true,
+                                    expand: false,
+                                    variant: BtButtonVariant.secondary,
+                                    onPressed: () => _showPhaseNameSheet(
+                                      context,
+                                      projectId: project.id,
+                                      phase: phase,
+                                      isAddActivity: false,
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                         ],
                       ),
@@ -800,8 +841,10 @@ class _TrackerActivityRow extends StatefulWidget {
     required this.onToggle,
     this.isFirst = false,
     this.isLast = false,
+    this.canEditTracker = false,
   });
   bool get canUpdate => onToggle != null;
+  final bool canEditTracker;
   final ProjectActivity activity;
   final ProjectModel project;
   final ProjectPhase phase;
@@ -1107,21 +1150,47 @@ class _TrackerActivityRowState extends State<_TrackerActivityRow> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 6,
+            runSpacing: 2,
             children: [
-              Expanded(
-                child: Text(canSeeBudget ? 'ACTIVITY BUDGET' : 'ACTIVITY SPEND', style: BtText.mono(context)),
-              ),
-              if (canSeeBudget)
-              TextButton.icon(
-                onPressed: () => _openUpdateBudgetDialog(context),
-                style: TextButton.styleFrom(
-                  foregroundColor: bt.accentInk,
-                  minimumSize: const Size(44, 40),
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                ),
-                icon: const Icon(Icons.edit_outlined, size: 16),
-                label: Text('Update budget', style: BtText.subhead(context, weight: FontWeight.w600, color: bt.accentInk)),
+              Text(canSeeBudget ? 'ACTIVITY BUDGET' : 'ACTIVITY SPEND', style: BtText.mono(context)),
+              Wrap(
+                spacing: 4,
+                runSpacing: 2,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  if (canSeeBudget)
+                    TextButton.icon(
+                      onPressed: () => _openUpdateBudgetDialog(context),
+                      style: TextButton.styleFrom(
+                        foregroundColor: bt.accentInk,
+                        minimumSize: const Size(44, 40),
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                      ),
+                      icon: const Icon(Icons.edit_outlined, size: 16),
+                      label: Text('Update budget', style: BtText.subhead(context, weight: FontWeight.w600, color: bt.accentInk)),
+                    ),
+                  if (widget.canEditTracker)
+                    TextButton.icon(
+                      onPressed: () => _showEditActivitySheet(
+                        context,
+                        projectId: widget.project.id,
+                        phase: widget.phase,
+                        activity: currentActivity,
+                        linkedSpend: spentTotal,
+                      ),
+                      style: TextButton.styleFrom(
+                        foregroundColor: Bt.ink,
+                        minimumSize: const Size(44, 40),
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                      ),
+                      icon: const Icon(Icons.tune_rounded, size: 16),
+                      label: Text('Edit', style: BtText.subhead(context, weight: FontWeight.w600, color: Bt.ink)),
+                    ),
+                ],
               ),
             ],
           ),
@@ -3740,4 +3809,472 @@ Future<void> _showAddEntrySheet(
       ],
     ),
   );
+}
+
+
+Future<void> _showPhaseNameSheet(
+  BuildContext context, {
+  required String projectId,
+  required ProjectPhase phase,
+  required bool isAddActivity,
+}) async {
+  final saved = await showModalBottomSheet<bool>(
+    context: context,
+    sheetAnimationStyle: btSheetStyleDefault(context),
+    isScrollControlled: true,
+    backgroundColor: Bt.ground,
+    barrierColor: Bt.scrim,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(Bt.rSheet)),
+    ),
+    builder: (_) => _PhaseNameSheet(
+      projectId: projectId,
+      phase: phase,
+      isAddActivity: isAddActivity,
+    ),
+  );
+  if (saved == true && context.mounted) {
+    btToast(context, isAddActivity ? 'Activity added' : 'Phase renamed');
+  }
+}
+
+class _PhaseNameSheet extends StatefulWidget {
+  const _PhaseNameSheet({
+    required this.projectId,
+    required this.phase,
+    required this.isAddActivity,
+  });
+  final String projectId;
+  final ProjectPhase phase;
+  final bool isAddActivity;
+  @override
+  State<_PhaseNameSheet> createState() => _PhaseNameSheetState();
+}
+
+class _PhaseNameSheetState extends State<_PhaseNameSheet> {
+  late final TextEditingController _ctrl;
+  String? _error;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = TextEditingController(
+      text: widget.isAddActivity ? '' : widget.phase.phaseName,
+    );
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final name = _ctrl.text.trim();
+    if (name.isEmpty) {
+      setState(() => _error = widget.isAddActivity ? 'Enter an activity name.' : 'Enter a phase name.');
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    final provider = context.read<ProjectProvider>();
+    final ok = widget.isAddActivity
+        ? await provider.addCustomActivity(widget.projectId, widget.phase.id, name)
+        : await provider.updatePhaseName(widget.projectId, widget.phase.id, name);
+    if (!mounted) return;
+    if (ok) {
+      Navigator.pop(context, true);
+    } else {
+      setState(() {
+        _saving = false;
+        _error = provider.lastSaveError ?? 'Could not save. Try again.';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(
+        left: 20,
+        right: 20,
+        top: 10,
+        bottom: MediaQuery.of(context).viewInsets.bottom + MediaQuery.of(context).padding.bottom + 16,
+      ),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                width: 38,
+                height: 5,
+                decoration: BoxDecoration(
+                  color: Bt.ink.withValues(alpha: .14),
+                  borderRadius: BorderRadius.circular(3),
+                ),
+              ),
+            ),
+            const SizedBox(height: 20),
+            Text(
+              widget.isAddActivity ? 'ADD CUSTOM ACTIVITY' : 'RENAME PHASE',
+              style: BtText.mono(context),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              widget.isAddActivity ? widget.phase.phaseName : 'Update phase title',
+              style: BtText.d3(context),
+            ),
+            const SizedBox(height: 18),
+            BtField(
+              label: widget.isAddActivity ? 'Activity name' : 'Phase name',
+              error: _error,
+              child: TextField(
+                controller: _ctrl,
+                autofocus: true,
+                textInputAction: TextInputAction.done,
+                onSubmitted: (_) => _submit(),
+                decoration: InputDecoration(
+                  hintText: widget.isAddActivity ? 'e.g. Gate pillar plastering' : 'Enter phase name',
+                ),
+              ),
+            ),
+            const SizedBox(height: 22),
+            BtButton(
+              label: widget.isAddActivity ? 'Add activity' : 'Save name',
+              loading: _saving,
+              onPressed: _saving ? null : _submit,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+Future<void> _showEditActivitySheet(
+  BuildContext context, {
+  required String projectId,
+  required ProjectPhase phase,
+  required ProjectActivity activity,
+  required double linkedSpend,
+}) async {
+  final result = await showModalBottomSheet<String>(
+    context: context,
+    sheetAnimationStyle: btSheetStyleDefault(context),
+    isScrollControlled: true,
+    backgroundColor: Bt.ground,
+    barrierColor: Bt.scrim,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(Bt.rSheet)),
+    ),
+    builder: (_) => _EditActivitySheet(
+      projectId: projectId,
+      phase: phase,
+      activity: activity,
+      linkedSpend: linkedSpend,
+    ),
+  );
+  if (!context.mounted) return;
+  if (result == 'saved') {
+    btToast(context, 'Activity updated successfully');
+  } else if (result == 'deleted') {
+    btToast(context, 'Activity deleted');
+  }
+}
+
+class _EditActivitySheet extends StatefulWidget {
+  const _EditActivitySheet({
+    required this.projectId,
+    required this.phase,
+    required this.activity,
+    required this.linkedSpend,
+  });
+  final String projectId;
+  final ProjectPhase phase;
+  final ProjectActivity activity;
+  final double linkedSpend;
+  @override
+  State<_EditActivitySheet> createState() => _EditActivitySheetState();
+}
+
+class _EditActivitySheetState extends State<_EditActivitySheet> {
+  late final TextEditingController _nameCtrl;
+  late final TextEditingController _notesCtrl;
+  late final TextEditingController _matCtrl;
+  late final TextEditingController _labCtrl;
+  late final TextEditingController _equCtrl;
+  late bool _completed;
+  DateTime? _completedAt;
+  String? _nameError;
+  bool _saving = false;
+
+  static String _fmtBud(double? v) {
+    final value = v ?? 0.0;
+    if (value == 0) return '';
+    return value == value.roundToDouble() ? value.toStringAsFixed(0) : value.toString();
+  }
+
+  static String _fmtDate(DateTime d) =>
+      '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
+
+  @override
+  void initState() {
+    super.initState();
+    _nameCtrl = TextEditingController(text: widget.activity.name);
+    _notesCtrl = TextEditingController(text: widget.activity.notes ?? '');
+    _matCtrl = TextEditingController(text: _fmtBud(widget.activity.budgetMaterial));
+    _labCtrl = TextEditingController(text: _fmtBud(widget.activity.budgetLabour));
+    _equCtrl = TextEditingController(text: _fmtBud(widget.activity.budgetEquipment));
+    _completed = widget.activity.completed;
+    final dt = widget.activity.completedAt;
+    _completedAt = (dt != null && !(dt.year == 2000 && dt.month == 1 && dt.day == 1)) ? dt : null;
+    for (final c in [_matCtrl, _labCtrl, _equCtrl]) {
+      c.addListener(_onBudgetChanged);
+    }
+  }
+
+  void _onBudgetChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    for (final c in [_matCtrl, _labCtrl, _equCtrl]) {
+      c.removeListener(_onBudgetChanged);
+    }
+    _nameCtrl.dispose();
+    _notesCtrl.dispose();
+    _matCtrl.dispose();
+    _labCtrl.dispose();
+    _equCtrl.dispose();
+    super.dispose();
+  }
+
+  double get _totalBudget =>
+      (double.tryParse(_matCtrl.text) ?? 0.0) +
+      (double.tryParse(_labCtrl.text) ?? 0.0) +
+      (double.tryParse(_equCtrl.text) ?? 0.0);
+
+  Future<void> _pickDate() async {
+    final now = DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _completedAt ?? now,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(now.year + 5),
+    );
+    if (picked != null && mounted) {
+      setState(() => _completedAt = picked);
+    }
+  }
+
+  Future<void> _save() async {
+    final trimmed = _nameCtrl.text.trim();
+    if (trimmed.isEmpty) {
+      setState(() => _nameError = 'Enter an activity name.');
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _nameError = null;
+    });
+    final provider = context.read<ProjectProvider>();
+    final ok = await provider.updateActivityDetails(
+      widget.projectId,
+      widget.phase.id,
+      widget.activity.id,
+      name: trimmed,
+      completed: _completed,
+      completedAt: _completed ? (_completedAt ?? DateTime.now()) : null,
+      notes: _notesCtrl.text,
+      budgetMaterial: double.tryParse(_matCtrl.text) ?? 0.0,
+      budgetLabour: double.tryParse(_labCtrl.text) ?? 0.0,
+      budgetEquipment: double.tryParse(_equCtrl.text) ?? 0.0,
+    );
+    if (!mounted) return;
+    if (ok) {
+      Navigator.pop(context, 'saved');
+    } else {
+      setState(() {
+        _saving = false;
+        _nameError = provider.lastSaveError ?? 'Failed to update activity.';
+      });
+    }
+  }
+
+  Future<void> _delete() async {
+    final spendNote = widget.linkedSpend > 0
+        ? ' It has ${formatCurrency(widget.linkedSpend)} in linked entries — those entries will remain in Reports.'
+        : '';
+    final ok = await btConfirm(
+      context,
+      title: 'Delete "${widget.activity.name}"?',
+      message: 'This removes the activity from ${widget.phase.phaseName}.$spendNote',
+      confirmLabel: 'Delete activity',
+    );
+    if (!ok || !mounted) return;
+    setState(() => _saving = true);
+    final provider = context.read<ProjectProvider>();
+    final deleted = await provider.deleteActivity(
+      widget.projectId,
+      widget.phase.id,
+      widget.activity.id,
+    );
+    if (!mounted) return;
+    if (deleted) {
+      Navigator.pop(context, 'deleted');
+    } else {
+      setState(() => _saving = false);
+      btToast(context, provider.lastSaveError ?? 'Failed to delete activity.', error: true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(
+        left: 20,
+        right: 20,
+        top: 10,
+        bottom: MediaQuery.of(context).viewInsets.bottom + MediaQuery.of(context).padding.bottom + 16,
+      ),
+      child: SingleChildScrollView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                width: 38,
+                height: 5,
+                decoration: BoxDecoration(
+                  color: Bt.ink.withValues(alpha: .14),
+                  borderRadius: BorderRadius.circular(3),
+                ),
+              ),
+            ),
+            const SizedBox(height: 20),
+            Text('EDIT ACTIVITY', style: BtText.mono(context)),
+            const SizedBox(height: 6),
+            Text(widget.phase.phaseName, style: BtText.caption(context)),
+            const SizedBox(height: 16),
+            BtField(
+              label: 'Activity name',
+              error: _nameError,
+              child: TextField(
+                controller: _nameCtrl,
+                decoration: const InputDecoration(hintText: 'Enter activity name'),
+              ),
+            ),
+            const SizedBox(height: 14),
+            Container(
+              decoration: BoxDecoration(
+                color: Bt.fill,
+                borderRadius: BorderRadius.circular(Bt.rTile),
+              ),
+              child: SwitchListTile(
+                value: _completed,
+                title: Text('Mark completed', style: BtText.subhead(context, weight: FontWeight.w600, color: Bt.ink)),
+                onChanged: (v) => setState(() {
+                  _completed = v;
+                  if (v && _completedAt == null) _completedAt = DateTime.now();
+                }),
+              ),
+            ),
+            if (_completed) ...[
+              const SizedBox(height: 12),
+              BtField(
+                label: 'Completion date',
+                child: InkWell(
+                  onTap: _pickDate,
+                  borderRadius: BorderRadius.circular(Bt.rInput),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                    decoration: BoxDecoration(
+                      color: Bt.card,
+                      borderRadius: BorderRadius.circular(Bt.rInput),
+                      border: Border.all(color: Bt.inputBorder),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            _fmtDate(_completedAt ?? DateTime.now()),
+                            style: BtText.body(context),
+                          ),
+                        ),
+                        const Icon(Icons.calendar_today_outlined, size: 18, color: Bt.ink3),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+            const SizedBox(height: 14),
+            BtField(
+              label: 'Notes & remarks',
+              optional: true,
+              child: TextField(
+                controller: _notesCtrl,
+                maxLines: 3,
+                decoration: const InputDecoration(hintText: 'Add completion notes or remarks...'),
+              ),
+            ),
+            const SizedBox(height: 14),
+            BtField(
+              label: 'Materials budget',
+              child: _BudgetAmountField(controller: _matCtrl),
+            ),
+            const SizedBox(height: 12),
+            BtField(
+              label: 'Labour budget',
+              child: _BudgetAmountField(controller: _labCtrl),
+            ),
+            const SizedBox(height: 12),
+            BtField(
+              label: 'Equipment budget',
+              child: _BudgetAmountField(controller: _equCtrl),
+            ),
+            const SizedBox(height: 14),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              decoration: BoxDecoration(
+                color: Bt.fill,
+                borderRadius: BorderRadius.circular(Bt.rInput),
+              ),
+              child: Row(
+                children: [
+                  Expanded(child: Text('Activity total', style: BtText.subhead(context))),
+                  Text(
+                    formatCurrency(_totalBudget),
+                    style: BtText.num(BtText.subhead(context, weight: FontWeight.w700, color: Bt.ink)),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 20),
+            BtButton(
+              label: 'Save changes',
+              loading: _saving,
+              onPressed: _saving ? null : _save,
+            ),
+            const SizedBox(height: 10),
+            BtButton(
+              label: 'Delete activity',
+              icon: Icons.delete_outline_rounded,
+              variant: BtButtonVariant.destructive,
+              small: true,
+              onPressed: _saving ? null : _delete,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
