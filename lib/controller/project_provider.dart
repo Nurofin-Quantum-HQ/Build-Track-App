@@ -1474,6 +1474,44 @@ class ProjectProvider extends ChangeNotifier {
     return _persistSelectedPhases(projectId, phases);
   }
 
+  Future<bool> reorderPhases(
+    String projectId,
+    int oldIndex,
+    int newIndex,
+  ) async {
+    final projectIndex = _projects.indexWhere((p) => p.id == projectId);
+    if (projectIndex == -1) return false;
+    final phases = List<ProjectPhase>.from(_projects[projectIndex].selectedPhases ?? []);
+    if (oldIndex < 0 || oldIndex >= phases.length) return false;
+    if (newIndex > oldIndex) newIndex -= 1;
+    if (newIndex < 0 || newIndex >= phases.length || newIndex == oldIndex) return true;
+    final moved = phases.removeAt(oldIndex);
+    phases.insert(newIndex, moved);
+    return _persistSelectedPhases(projectId, phases);
+  }
+
+  Future<bool> reorderActivities(
+    String projectId,
+    String phaseId,
+    int oldIndex,
+    int newIndex,
+  ) async {
+    final projectIndex = _projects.indexWhere((p) => p.id == projectId);
+    if (projectIndex == -1) return false;
+    final phases = List<ProjectPhase>.from(_projects[projectIndex].selectedPhases ?? []);
+    final pIdx = phases.indexWhere((ph) => ph.id == phaseId);
+    if (pIdx == -1) return false;
+    final phase = phases[pIdx];
+    final acts = List<ProjectActivity>.from(phase.activities);
+    if (oldIndex < 0 || oldIndex >= acts.length) return false;
+    if (newIndex > oldIndex) newIndex -= 1;
+    if (newIndex < 0 || newIndex >= acts.length || newIndex == oldIndex) return true;
+    final moved = acts.removeAt(oldIndex);
+    acts.insert(newIndex, moved);
+    phases[pIdx] = phase.copyWith(activities: acts);
+    return _persistSelectedPhases(projectId, phases);
+  }
+
   Future<void> addEntry(
     EntryModel entry, {
     String? brand,

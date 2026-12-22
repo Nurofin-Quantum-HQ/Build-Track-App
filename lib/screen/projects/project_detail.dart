@@ -36,6 +36,7 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
   // which opens automatically; tapping a phase header folds/unfolds it.
   final Set<String> _toggled = {};
   _DetailTab _tab = _DetailTab.overview;
+  int _collapseToken = 0;
 
   /// PUT /projects/:id also accepts anyone with a task on the project, so
   /// those users keep the update controls even without the permission.
@@ -56,6 +57,24 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
 
   /// Phases-tab tick. Un-marking clears the activity's notes and photos, so it
   /// asks first; the result is always reported.
+  Future<void> _reorderPhases(ProjectModel project, int oldIndex, int newIndex) async {
+    final provider = context.read<ProjectProvider>();
+    final ok = await provider.reorderPhases(project.id, oldIndex, newIndex);
+    if (!mounted) return;
+    if (!ok) {
+      btToast(context, provider.lastSaveError ?? 'Failed to reorder phases.', error: true);
+    }
+  }
+
+  Future<void> _reorderActivities(ProjectModel project, String phaseId, int oldIndex, int newIndex) async {
+    final provider = context.read<ProjectProvider>();
+    final ok = await provider.reorderActivities(project.id, phaseId, oldIndex, newIndex);
+    if (!mounted) return;
+    if (!ok) {
+      btToast(context, provider.lastSaveError ?? 'Failed to reorder activities.', error: true);
+    }
+  }
+
   Future<void> _toggleActivity(ProjectModel project, ProjectActivity activity) async {
     if (activity.completed) {
       final ok = await btConfirm(
@@ -184,25 +203,72 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
             ),
           ),
           if (hasNewTracker)
-            for (var i = 0; i < selectedPhases.length; i++)
-              _TrackerPhaseCard(
-                index: i,
-                phase: selectedPhases[i],
-                project: project,
-                isActive: selectedPhases[i].id == activeId,
-                isExpanded: _isExpanded(selectedPhases[i], activeId),
-                onToggleExpand: () => setState(() {
-                  final id = selectedPhases[i].id;
-                  if (_toggled.contains(id)) {
-                    _toggled.remove(id);
-                  } else {
-                    _toggled.add(id);
-                  }
-                }),
-                canUpdate: canUpdate,
-                canEditTracker: canEditTracker,
-                onToggleActivity: (activity) => _toggleActivity(project, activity),
-              )
+            canEditTracker && selectedPhases.length > 1
+                ? ReorderableListView.builder(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    buildDefaultDragHandles: false,
+                    itemCount: selectedPhases.length,
+                    proxyDecorator: (child, index, animation) => Material(
+                      elevation: 6,
+                      color: Colors.transparent,
+                      borderRadius: BorderRadius.circular(Bt.rCard),
+                      child: child,
+                    ),
+                    onReorderStart: (_) => setState(() => _collapseToken++),
+                    onReorder: (oldIndex, newIndex) => _reorderPhases(project, oldIndex, newIndex),
+                    itemBuilder: (context, i) => _TrackerPhaseCard(
+                      key: ValueKey('phase_${selectedPhases[i].id}'),
+                      index: i,
+                      dragIndex: i,
+                      phase: selectedPhases[i],
+                      project: project,
+                      isActive: selectedPhases[i].id == activeId,
+                      isExpanded: _isExpanded(selectedPhases[i], activeId),
+                      onToggleExpand: () => setState(() {
+                        final id = selectedPhases[i].id;
+                        if (_toggled.contains(id)) {
+                          _toggled.remove(id);
+                        } else {
+                          _toggled.add(id);
+                        }
+                      }),
+                      canUpdate: canUpdate,
+                      canEditTracker: canEditTracker,
+                      collapseToken: _collapseToken,
+                      onToggleActivity: (activity) => _toggleActivity(project, activity),
+                      onReorderActivities: (oldIdx, newIdx) => _reorderActivities(project, selectedPhases[i].id, oldIdx, newIdx),
+                      onDragActivityStart: () => setState(() => _collapseToken++),
+                    ),
+                  )
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (var i = 0; i < selectedPhases.length; i++)
+                        _TrackerPhaseCard(
+                          key: ValueKey('phase_${selectedPhases[i].id}'),
+                          index: i,
+                          phase: selectedPhases[i],
+                          project: project,
+                          isActive: selectedPhases[i].id == activeId,
+                          isExpanded: _isExpanded(selectedPhases[i], activeId),
+                          onToggleExpand: () => setState(() {
+                            final id = selectedPhases[i].id;
+                            if (_toggled.contains(id)) {
+                              _toggled.remove(id);
+                            } else {
+                              _toggled.add(id);
+                            }
+                          }),
+                          canUpdate: canUpdate,
+                          canEditTracker: canEditTracker,
+                          collapseToken: _collapseToken,
+                          onToggleActivity: (activity) => _toggleActivity(project, activity),
+                          onReorderActivities: canEditTracker ? (oldIdx, newIdx) => _reorderActivities(project, selectedPhases[i].id, oldIdx, newIdx) : null,
+                          onDragActivityStart: () => setState(() => _collapseToken++),
+                        ),
+                    ],
+                  )
           else
             const BtCard(
               child: BtEmpty(
@@ -638,6 +704,7 @@ class _ActivePhaseCard extends StatelessWidget {
 }
 class _TrackerPhaseCard extends StatelessWidget {
   const _TrackerPhaseCard({
+    super.key,
     required this.index,
     required this.phase,
     required this.project,
@@ -647,10 +714,18 @@ class _TrackerPhaseCard extends StatelessWidget {
     required this.onToggleActivity,
     this.canUpdate = true,
     this.canEditTracker = false,
+    this.dragIndex,
+    this.collapseToken = 0,
+    this.onReorderActivities,
+    this.onDragActivityStart,
   });
   /// False → no tick / "Update progress" controls (the user can't save them).
   final bool canUpdate;
   final bool canEditTracker;
+  final int? dragIndex;
+  final int collapseToken;
+  final void Function(int oldIndex, int newIndex)? onReorderActivities;
+  final VoidCallback? onDragActivityStart;
   final int index;
   final ProjectPhase phase;
   final ProjectModel project;
@@ -686,9 +761,17 @@ class _TrackerPhaseCard extends StatelessWidget {
               child: InkWell(
                 onTap: onToggleExpand,
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 14, 10, 14),
+                  padding: EdgeInsets.fromLTRB(dragIndex != null ? 8 : 16, 14, 10, 14),
                   child: Row(
                     children: [
+                      if (dragIndex != null)
+                        ReorderableDragStartListener(
+                          index: dragIndex!,
+                          child: const Padding(
+                            padding: EdgeInsets.only(right: 4, top: 4, bottom: 4),
+                            child: Icon(Icons.drag_indicator_rounded, color: Bt.ink3, size: 20),
+                          ),
+                        ),
                       SizedBox(
                         width: 26,
                         child: Text(
@@ -755,17 +838,48 @@ class _TrackerPhaseCard extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          for (var i = 0; i < phase.activities.length; i++)
-                            _TrackerActivityRow(
-                              activity: phase.activities[i],
-                              project: project,
-                              phase: phase,
-                              phaseName: phase.phaseName,
-                              isFirst: i == 0,
-                              isLast: i == phase.activities.length - 1,
-                              onToggle: canUpdate ? () => onToggleActivity(phase.activities[i]) : null,
-                              canEditTracker: canEditTracker,
-                            ),
+                          if (canEditTracker && onReorderActivities != null && phase.activities.length > 1)
+                            ReorderableListView.builder(
+                              shrinkWrap: true,
+                              physics: const NeverScrollableScrollPhysics(),
+                              buildDefaultDragHandles: false,
+                              itemCount: phase.activities.length,
+                              proxyDecorator: (child, index, animation) => Material(
+                                elevation: 4,
+                                color: Bt.card,
+                                borderRadius: BorderRadius.circular(Bt.rTile),
+                                child: child,
+                              ),
+                              onReorderStart: (_) => onDragActivityStart?.call(),
+                              onReorder: onReorderActivities!,
+                              itemBuilder: (context, i) => _TrackerActivityRow(
+                                key: ValueKey('act_${phase.activities[i].id}'),
+                                activity: phase.activities[i],
+                                project: project,
+                                phase: phase,
+                                phaseName: phase.phaseName,
+                                isFirst: i == 0,
+                                isLast: i == phase.activities.length - 1,
+                                onToggle: canUpdate ? () => onToggleActivity(phase.activities[i]) : null,
+                                canEditTracker: canEditTracker,
+                                dragIndex: i,
+                                collapseToken: collapseToken,
+                              ),
+                            )
+                          else
+                            for (var i = 0; i < phase.activities.length; i++)
+                              _TrackerActivityRow(
+                                key: ValueKey('act_${phase.activities[i].id}'),
+                                activity: phase.activities[i],
+                                project: project,
+                                phase: phase,
+                                phaseName: phase.phaseName,
+                                isFirst: i == 0,
+                                isLast: i == phase.activities.length - 1,
+                                onToggle: canUpdate ? () => onToggleActivity(phase.activities[i]) : null,
+                                canEditTracker: canEditTracker,
+                                collapseToken: collapseToken,
+                              ),
                           if (canEditTracker)
                             Padding(
                               padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
@@ -816,24 +930,26 @@ class _TrackerPhaseCard extends StatelessWidget {
 
 /// Vertical rail + status node drawn behind an activity row.
 class _RailPainter extends CustomPainter {
-  const _RailPainter({required this.color, required this.top, required this.bottom});
+  const _RailPainter({required this.color, required this.top, required this.bottom, this.x = 30.0});
   final Color color;
   final bool top, bottom;
+  final double x;
   @override
   void paint(Canvas canvas, Size size) {
     final p = Paint()
       ..color = color
       ..strokeWidth = 1.5;
-    const x = 30.0, y = 28.0;
-    if (top) canvas.drawLine(const Offset(x, 0), const Offset(x, y), p);
-    if (bottom) canvas.drawLine(const Offset(x, y), Offset(x, size.height), p);
+    const y = 28.0;
+    if (top) canvas.drawLine(Offset(x, 0), Offset(x, y), p);
+    if (bottom) canvas.drawLine(Offset(x, y), Offset(x, size.height), p);
   }
 
   @override
-  bool shouldRepaint(covariant _RailPainter old) => old.color != color || old.top != top || old.bottom != bottom;
+  bool shouldRepaint(covariant _RailPainter old) => old.color != color || old.top != top || old.bottom != bottom || old.x != x;
 }
 class _TrackerActivityRow extends StatefulWidget {
   const _TrackerActivityRow({
+    super.key,
     required this.activity,
     required this.project,
     required this.phase,
@@ -842,9 +958,13 @@ class _TrackerActivityRow extends StatefulWidget {
     this.isFirst = false,
     this.isLast = false,
     this.canEditTracker = false,
+    this.dragIndex,
+    this.collapseToken = 0,
   });
   bool get canUpdate => onToggle != null;
   final bool canEditTracker;
+  final int? dragIndex;
+  final int collapseToken;
   final ProjectActivity activity;
   final ProjectModel project;
   final ProjectPhase phase;
@@ -858,6 +978,13 @@ class _TrackerActivityRow extends StatefulWidget {
 class _TrackerActivityRowState extends State<_TrackerActivityRow> {
   // Budget breakdown starts folded, as in the original.
   bool _isBudgetExpanded = false;
+  @override
+  void didUpdateWidget(covariant _TrackerActivityRow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.collapseToken != oldWidget.collapseToken && _isBudgetExpanded) {
+      setState(() => _isBudgetExpanded = false);
+    }
+  }
   static const _months = [
     'Jan',
     'Feb',
@@ -1158,7 +1285,7 @@ class _TrackerActivityRowState extends State<_TrackerActivityRow> {
     final dateLabel = _completedDateLabel();
     final bt = context.bt;
     return CustomPaint(
-      painter: _RailPainter(color: Bt.line, top: !widget.isFirst, bottom: !widget.isLast),
+      painter: _RailPainter(color: Bt.line, top: !widget.isFirst, bottom: !widget.isLast, x: widget.dragIndex != null ? 54.0 : 30.0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -1169,6 +1296,17 @@ class _TrackerActivityRowState extends State<_TrackerActivityRow> {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  if (widget.dragIndex != null)
+                    ReorderableDragStartListener(
+                      index: widget.dragIndex!,
+                      child: const SizedBox(
+                        width: 24,
+                        height: Bt.touch,
+                        child: Center(
+                          child: Icon(Icons.drag_indicator_rounded, color: Bt.ink3, size: 18),
+                        ),
+                      ),
+                    ),
                   Semantics(
                     checked: done,
                     label: done ? 'Mark ${widget.activity.name} as not done' : 'Mark ${widget.activity.name} as done',
