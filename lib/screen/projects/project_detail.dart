@@ -921,139 +921,6 @@ class _TrackerActivityRowState extends State<_TrackerActivityRow> {
       }
     });
   }
-  void _openUpdateBudgetDialog(BuildContext context) {
-    final provider = context.read<ProjectProvider>();
-    final currentProject = provider.projects.firstWhere(
-      (p) => p.id == widget.project.id,
-      orElse: () => widget.project,
-    );
-    ProjectActivity currentActivity = widget.activity;
-    for (final phase in currentProject.selectedPhases ?? <ProjectPhase>[]) {
-      for (final a in phase.activities) {
-        if (a.id == widget.activity.id || a.name == widget.activity.name) {
-          currentActivity = a;
-          break;
-        }
-      }
-    }
-
-    // A zero budget starts empty (hint "0") so typing doesn't append to a
-    // literal "0"; a set value is selected on focus (see _BudgetAmountField).
-    final materialController = TextEditingController(
-      text: _budgetText(currentActivity.budgetMaterial),
-    );
-    final labourController = TextEditingController(
-      text: _budgetText(currentActivity.budgetLabour),
-    );
-    final equipmentController = TextEditingController(
-      text: _budgetText(currentActivity.budgetEquipment),
-    );
-    showModalBottomSheet(
-      context: context,
-      sheetAnimationStyle: btSheetStyleDefault(context),
-      isScrollControlled: true,
-      backgroundColor: Bt.ground,
-      barrierColor: Bt.scrim,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(Bt.rSheet)),
-      ),
-      builder: (modalContext) {
-        return Padding(
-          padding: EdgeInsets.only(
-            left: 20,
-            right: 20,
-            top: 10,
-            bottom: MediaQuery.of(modalContext).viewInsets.bottom + MediaQuery.of(modalContext).padding.bottom + 16,
-          ),
-          // Scrolls so the fields and Save stay reachable with the keyboard open.
-          child: SingleChildScrollView(
-            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: 38,
-                  height: 5,
-                  decoration: BoxDecoration(
-                    color: Bt.ink.withValues(alpha: .14),
-                    borderRadius: BorderRadius.circular(3),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 20),
-              Text('BUDGET ALLOCATION', style: BtText.mono(modalContext)),
-              const SizedBox(height: 6),
-              Text(currentActivity.name, style: BtText.d3(modalContext)),
-              const SizedBox(height: 6),
-              Text(
-                'Allocate activity budgets under Materials, Labour, and Equipment categories.',
-                style: BtText.caption(modalContext),
-              ),
-              const SizedBox(height: 20),
-              _buildDialogTextField('Materials budget', materialController),
-              const SizedBox(height: 14),
-              _buildDialogTextField('Labour budget', labourController),
-              const SizedBox(height: 14),
-              _buildDialogTextField(
-                'Equipment budget',
-                equipmentController,
-              ),
-              const SizedBox(height: 24),
-              BtButton(
-                label: 'Save budget allocation',
-                onPressed: () async {
-                  final mat = double.tryParse(materialController.text) ?? 0.0;
-                  final lab = double.tryParse(labourController.text) ?? 0.0;
-                  final equ =
-                      double.tryParse(equipmentController.text) ?? 0.0;
-                  Navigator.pop(modalContext);
-                  showDialog(
-                    context: context,
-                    barrierDismissible: false,
-                    builder: (_) =>
-                        const Center(child: CircularProgressIndicator()),
-                  );
-                  final success = await context
-                      .read<ProjectProvider>()
-                      .updateActivityBudget(
-                        widget.project.id,
-                        currentActivity.id.isNotEmpty
-                            ? currentActivity.id
-                            : currentActivity.name,
-                        budgetMaterial: mat,
-                        budgetLabour: lab,
-                        budgetEquipment: equ,
-                      );
-                  if (context.mounted) {
-                    Navigator.pop(context);
-                    if (success) {
-                      btToast(context, 'Budget updated successfully!');
-                    } else {
-                      btToast(context, context.read<ProjectProvider>().lastSaveError ?? 'Failed to update budget. Please try again.', error: true);
-                    }
-                  }
-                },
-              ),
-            ],
-          ),
-          ),
-        );
-      },
-    );
-  }
-  static String _budgetText(double? v) {
-    final value = v ?? 0.0;
-    if (value == 0) return '';
-    return value == value.roundToDouble() ? value.toStringAsFixed(0) : value.toString();
-  }
-  Widget _buildDialogTextField(String label, TextEditingController controller) {
-    return BtField(
-      label: label,
-      child: _BudgetAmountField(controller: controller),
-    );
-  }
   Widget _buildBudgetSection(BuildContext context) {
     final provider = context.watch<ProjectProvider>();
     final entries = provider.entriesForProject(widget.project.id);
@@ -1150,48 +1017,28 @@ class _TrackerActivityRowState extends State<_TrackerActivityRow> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 6,
-            runSpacing: 2,
+          Row(
             children: [
-              Text(canSeeBudget ? 'ACTIVITY BUDGET' : 'ACTIVITY SPEND', style: BtText.mono(context)),
-              Wrap(
-                spacing: 4,
-                runSpacing: 2,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  if (canSeeBudget)
-                    TextButton.icon(
-                      onPressed: () => _openUpdateBudgetDialog(context),
-                      style: TextButton.styleFrom(
-                        foregroundColor: bt.accentInk,
-                        minimumSize: const Size(44, 40),
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                      ),
-                      icon: const Icon(Icons.edit_outlined, size: 16),
-                      label: Text('Update budget', style: BtText.subhead(context, weight: FontWeight.w600, color: bt.accentInk)),
-                    ),
-                  if (widget.canEditTracker)
-                    TextButton.icon(
-                      onPressed: () => _showEditActivitySheet(
-                        context,
-                        projectId: widget.project.id,
-                        phase: widget.phase,
-                        activity: currentActivity,
-                        linkedSpend: spentTotal,
-                      ),
-                      style: TextButton.styleFrom(
-                        foregroundColor: Bt.ink,
-                        minimumSize: const Size(44, 40),
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                      ),
-                      icon: const Icon(Icons.tune_rounded, size: 16),
-                      label: Text('Edit', style: BtText.subhead(context, weight: FontWeight.w600, color: Bt.ink)),
-                    ),
-                ],
+              Expanded(
+                child: Text(canSeeBudget ? 'ACTIVITY BUDGET' : 'ACTIVITY SPEND', style: BtText.mono(context)),
               ),
+              if (widget.canEditTracker)
+                TextButton.icon(
+                  onPressed: () => _showEditActivitySheet(
+                    context,
+                    projectId: widget.project.id,
+                    phase: widget.phase,
+                    activity: currentActivity,
+                    linkedSpend: spentTotal,
+                  ),
+                  style: TextButton.styleFrom(
+                    foregroundColor: bt.accentInk,
+                    minimumSize: const Size(44, 40),
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                  ),
+                  icon: const Icon(Icons.edit_outlined, size: 16),
+                  label: Text('Edit', style: BtText.subhead(context, weight: FontWeight.w600, color: bt.accentInk)),
+                ),
             ],
           ),
           const SizedBox(height: 12),
