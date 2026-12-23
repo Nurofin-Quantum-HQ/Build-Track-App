@@ -4,6 +4,8 @@ import 'package:buildtrack_mobile/models/project_model.dart';
 import 'package:flutter/material.dart';
 import 'package:buildtrack_mobile/design/design.dart';
 import 'package:provider/provider.dart';
+import 'package:buildtrack_mobile/common/widgets/phase_split_sheet.dart';
+import 'package:buildtrack_mobile/common/utils/phase_allocation_helper.dart';
 class ExecutionContextScreen extends StatefulWidget {
   const ExecutionContextScreen({super.key});
   @override
@@ -22,6 +24,7 @@ class _ExecutionContextScreenState extends State<ExecutionContextScreen> {
   String? _floorError;
   String? _phaseError;
   String? _activityError;
+  List<PhaseAllocation> _phaseAllocations = const [];
   bool _argsLoaded = false;
   /// Phase/activity came from the caller's prefill (e.g. "Add entry" on an
   /// activity). Picking the floor then keeps them — phases aren't per-floor —
@@ -165,7 +168,7 @@ class _ExecutionContextScreenState extends State<ExecutionContextScreen> {
         _floorError = 'Please select a floor';
         valid = false;
       }
-      if (_selectedPhase == null || _selectedPhase!.isEmpty) {
+      if (_phaseAllocations.isEmpty && (_selectedPhase == null || _selectedPhase!.isEmpty)) {
         _phaseError = 'Please select a phase';
         valid = false;
       }
@@ -207,6 +210,8 @@ class _ExecutionContextScreenState extends State<ExecutionContextScreen> {
         'phaseId': phaseId ?? '',
         'activity': _selectedActivity,
         'activityId': activityId ?? '',
+        if (_phaseAllocations.isNotEmpty)
+          'phaseAllocations': _phaseAllocations.map((a) => a.toJson()).toList(),
         'entryExit': _entryExit,
       },
     );
@@ -304,6 +309,7 @@ class _ExecutionContextScreenState extends State<ExecutionContextScreen> {
       _selectedPhaseId = null;
       _selectedActivity = null;
       _selectedActivityId = null;
+      _phaseAllocations = const [];
       _projectError = null;
     });
     final provider = Provider.of<ProjectProvider>(
@@ -600,6 +606,102 @@ class _ExecutionContextScreenState extends State<ExecutionContextScreen> {
                         ]),
                       ),
                     ),
+                    if (o.selProject != null && (o.selProject!.selectedPhases?.isNotEmpty ?? false)) ...[
+                      const SizedBox(height: 14),
+                      if (_phaseAllocations.isNotEmpty)
+                        BtCard(
+                          padding: const EdgeInsets.all(14),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('Split across ${_phaseAllocations.length} phases / activities (100%)', style: BtText.subhead(context, weight: FontWeight.w700, color: Bt.ink)),
+                              const SizedBox(height: 8),
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 6,
+                                children: [
+                                  for (final al in _phaseAllocations)
+                                    BtBadge(
+                                      label: '${al.activity.isNotEmpty ? al.activity : al.phase} · ${al.percentage.toStringAsFixed(al.percentage == al.percentage.roundToDouble() ? 0 : 1)}%',
+                                      tone: BtTone.brand,
+                                      dot: false,
+                                    ),
+                                ],
+                              ),
+                              const SizedBox(height: 10),
+                              Row(
+                                children: [
+                                  BtButton(
+                                    label: 'Edit split',
+                                    small: true,
+                                    expand: false,
+                                    variant: BtButtonVariant.secondary,
+                                    onPressed: () async {
+                                      final res = await showPhaseSplitSheet(
+                                        context,
+                                        phases: o.selProject!.selectedPhases ?? const [],
+                                        initialAllocations: _phaseAllocations,
+                                      );
+                                      if (res != null && mounted) {
+                                        final prim = primaryAllocation(res);
+                                        setState(() {
+                                          _phaseAllocations = res;
+                                          _phaseError = null;
+                                          if (prim != null) {
+                                            _selectedPhase = prim.phase;
+                                            _selectedPhaseId = prim.phaseId;
+                                            _selectedActivity = prim.activity.isNotEmpty ? prim.activity : null;
+                                            _selectedActivityId = prim.activityId.isNotEmpty ? prim.activityId : null;
+                                          }
+                                        });
+                                      }
+                                    },
+                                  ),
+                                  const SizedBox(width: 8),
+                                  BtButton(
+                                    label: 'Clear',
+                                    small: true,
+                                    expand: false,
+                                    variant: BtButtonVariant.quiet,
+                                    onPressed: () => setState(() => _phaseAllocations = const []),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        )
+                      else
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: BtButton(
+                            label: 'Split across phases (%)',
+                            icon: Icons.pie_chart_outline_rounded,
+                            small: true,
+                            expand: false,
+                            variant: BtButtonVariant.secondary,
+                            onPressed: () async {
+                              final res = await showPhaseSplitSheet(
+                                context,
+                                phases: o.selProject!.selectedPhases ?? const [],
+                                initialAllocations: _phaseAllocations,
+                              );
+                              if (res != null && res.isNotEmpty && mounted) {
+                                final prim = primaryAllocation(res);
+                                setState(() {
+                                  _phaseAllocations = res;
+                                  _phaseError = null;
+                                  if (prim != null) {
+                                    _selectedPhase = prim.phase;
+                                    _selectedPhaseId = prim.phaseId;
+                                    _selectedActivity = prim.activity.isNotEmpty ? prim.activity : null;
+                                    _selectedActivityId = prim.activityId.isNotEmpty ? prim.activityId : null;
+                                  }
+                                });
+                              }
+                            },
+                          ),
+                        ),
+                    ],
                   ],
                 ),
               ),

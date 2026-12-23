@@ -15,6 +15,7 @@ import 'package:buildtrack_mobile/services/api_service.dart';
 import 'package:buildtrack_mobile/controller/inventory_provider.dart';
 import 'package:buildtrack_mobile/models/construction_models.dart';
 import 'package:buildtrack_mobile/models/project_model.dart';
+import 'package:buildtrack_mobile/common/utils/phase_allocation_helper.dart';
 import 'package:buildtrack_mobile/controller/role_manager.dart';
 class AddLabourScreen extends StatefulWidget {
   const AddLabourScreen({super.key});
@@ -29,6 +30,7 @@ class _AddLabourScreenState extends State<AddLabourScreen> {
   String? _selectedPhaseId;
   String? _selectedActivity;
   String? _selectedActivityId;
+  List<PhaseAllocation> _phaseAllocations = const [];
   Map<String, dynamic>? _duplicateContext;
   bool _isDuplicate = false;
   /// Where to go after saving (route arg from the entry flow; see finishEntrySave).
@@ -190,6 +192,9 @@ class _AddLabourScreenState extends State<AddLabourScreen> {
           } else {
             _selectedProjectId = routeProjectId;
           }
+        }
+        if (args['phaseAllocations'] != null) {
+          _phaseAllocations = parsePhaseAllocations(args['phaseAllocations']);
         }
         _isDuplicate = args['isDuplicate'] as bool? ?? false;
         _entryExit = args['entryExit']?.toString();
@@ -878,6 +883,9 @@ class _AddLabourScreenState extends State<AddLabourScreen> {
       }
       _selectedPhase = resolvedPhase;
       _selectedPhaseId = resolvedPhaseId;
+      if (latest['phaseAllocations'] != null) {
+        _phaseAllocations = parsePhaseAllocations(latest['phaseAllocations']);
+      }
       debugPrint('PHASE => $_selectedPhase  PHASE_ID => $_selectedPhaseId');
     } else {
       debugPrint('PHASE => NO DATA (both name and ID empty)');
@@ -1101,7 +1109,11 @@ class _AddLabourScreenState extends State<AddLabourScreen> {
           (_selectedActivity != null && _selectedActivity!.isNotEmpty
               ? _deriveActivityId(_selectedActivity)
               : null),
-      "amount": (_totalCost() * 100).round() / 100, // no float noise
+      "amount": (_totalCost() * 100).round() / 100,
+      if (_phaseAllocations.isNotEmpty)
+        "phaseAllocations": distributeAllocations(_phaseAllocations, _totalCost()).map((a) => a.toJson()).toList()
+      else if (_isEditing)
+        "phaseAllocations": const [], // no float noise
       "overtime": double.tryParse(_overtimeCtrl.text) ?? 0,
       "remarks": _workTypeCtrl.text.trim(),
       "notes": _notesCtrl.text.trim(),
@@ -1877,6 +1889,7 @@ class _AddLabourScreenState extends State<AddLabourScreen> {
                             _selectedPhaseId = null;
                             _selectedActivity = null;
                             _selectedActivityId = null;
+                            _phaseAllocations = const [];
                             _projectError = null;
                             _floorWarning = null;
                             _phaseWarning = null;
@@ -1929,6 +1942,20 @@ class _AddLabourScreenState extends State<AddLabourScreen> {
                                 : null;
                             _activityError = null;
                             _activityWarning = null;
+                          });
+                        },
+                        phaseAllocations: _phaseAllocations,
+                        totalAmount: _totalCost(),
+                        onSplitChanged: (allocs) {
+                          final prim = primaryAllocation(allocs);
+                          setState(() {
+                            _phaseAllocations = allocs;
+                            if (prim != null) {
+                              _selectedPhase = prim.phase;
+                              _selectedPhaseId = prim.phaseId.isNotEmpty ? prim.phaseId : _derivePhaseId(prim.phase);
+                              _selectedActivity = prim.activity.isNotEmpty ? prim.activity : null;
+                              _selectedActivityId = prim.activityId.isNotEmpty ? prim.activityId : _deriveActivityId(_selectedActivity);
+                            }
                           });
                         },
                       ),

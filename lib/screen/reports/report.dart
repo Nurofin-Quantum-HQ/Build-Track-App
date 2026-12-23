@@ -14,6 +14,7 @@ import 'package:buildtrack_mobile/controller/role_manager.dart';
 import 'package:buildtrack_mobile/screen/reports/report_ledger_data.dart';
 import 'package:buildtrack_mobile/screen/reports/report_money.dart';
 import 'package:buildtrack_mobile/models/project_model.dart';
+import 'package:buildtrack_mobile/common/utils/phase_allocation_helper.dart';
 import 'package:buildtrack_mobile/screen/reports/report_export_helper.dart';
 import 'package:buildtrack_mobile/screen/reports/csv_import_helper.dart';
 import 'package:buildtrack_mobile/screen/reports/report_widgets.dart' show ReportQuickTile;
@@ -1443,44 +1444,59 @@ class _ReportsViewState extends State<_ReportsView> {
         final project = projectProvider.projects
             .where((p) => p.id == _selectedProjectId)
             .firstOrNull;
-        if (_selectedPhaseId != null && _selectedPhaseId != 'Select Phase') {
-          final targetId = _selectedPhaseId!.trim().toLowerCase();
-          final phaseName = project?.selectedPhases
-              ?.where((ph) => ph.id == _selectedPhaseId)
-              .firstOrNull
-              ?.phaseName
-              .trim()
-              .toLowerCase();
-          final entryPhaseId = (entry.phaseId ?? '').trim().toLowerCase();
-          final entryPhase = (entry.phase ?? '').trim().toLowerCase();
-          final phaseOk = entryPhaseId == targetId ||
-              (phaseName != null &&
-                  phaseName.isNotEmpty &&
-                  (entryPhase == phaseName || entryPhaseId == phaseName));
-          if (!phaseOk) return false;
-        }
-        if (_selectedActivityName != null &&
-            _selectedActivityName != 'Select Activity') {
-          final targetName = _selectedActivityName!.trim().toLowerCase();
-          final pool = (_selectedPhaseId != null && _selectedPhaseId != 'Select Phase')
-              ? (project?.selectedPhases
-                      ?.where((ph) => ph.id == _selectedPhaseId)
-                      .firstOrNull
-                      ?.activities ??
-                  const [])
-              : (project?.selectedPhases?.expand((ph) => ph.activities) ?? const []);
-          final matchingIds = pool
-              .where((a) => a.name.trim().toLowerCase() == targetName && a.id.isNotEmpty)
-              .map((a) => a.id.trim().toLowerCase())
-              .toSet();
-          final entryActId = (entry.activityId ?? '').trim().toLowerCase();
-          final entryAct = (entry.activity ?? '').trim().toLowerCase();
-          final entryDesc = entry.description.trim().toLowerCase();
-          final actOk = entryAct == targetName ||
-              entryDesc == targetName ||
-              (entryActId.isNotEmpty && matchingIds.contains(entryActId)) ||
-              (entryAct.isNotEmpty && matchingIds.contains(entryAct));
-          if (!actOk) return false;
+        final hasPhase = _selectedPhaseId != null && _selectedPhaseId != 'Select Phase';
+        final hasAct = _selectedActivityName != null && _selectedActivityName != 'Select Activity';
+        final phaseNameRaw = hasPhase
+            ? project?.selectedPhases
+                ?.where((ph) => ph.id == _selectedPhaseId)
+                .firstOrNull
+                ?.phaseName
+            : null;
+        final pool = hasPhase
+            ? (project?.selectedPhases
+                    ?.where((ph) => ph.id == _selectedPhaseId)
+                    .firstOrNull
+                    ?.activities ??
+                const [])
+            : (project?.selectedPhases?.expand((ph) => ph.activities) ?? const []);
+        final matchingIds = hasAct
+            ? pool
+                .where((a) => a.name.trim().toLowerCase() == _selectedActivityName!.trim().toLowerCase() && a.id.isNotEmpty)
+                .map((a) => a.id.trim().toLowerCase())
+                .toSet()
+            : const <String>{};
+        if (entry.phaseAllocations.isNotEmpty && (hasPhase || hasAct)) {
+          final share = matchingAllocationShare(
+            entry,
+            phaseId: _selectedPhaseId,
+            phaseName: phaseNameRaw,
+            activityName: _selectedActivityName,
+            activityIds: matchingIds,
+          );
+          if (share == null || share.matched == 0) return false;
+        } else {
+          if (hasPhase) {
+            final targetId = _selectedPhaseId!.trim().toLowerCase();
+            final phaseName = phaseNameRaw?.trim().toLowerCase();
+            final entryPhaseId = (entry.phaseId ?? '').trim().toLowerCase();
+            final entryPhase = (entry.phase ?? '').trim().toLowerCase();
+            final phaseOk = entryPhaseId == targetId ||
+                (phaseName != null &&
+                    phaseName.isNotEmpty &&
+                    (entryPhase == phaseName || entryPhaseId == phaseName));
+            if (!phaseOk) return false;
+          }
+          if (hasAct) {
+            final targetName = _selectedActivityName!.trim().toLowerCase();
+            final entryActId = (entry.activityId ?? '').trim().toLowerCase();
+            final entryAct = (entry.activity ?? '').trim().toLowerCase();
+            final entryDesc = entry.description.trim().toLowerCase();
+            final actOk = entryAct == targetName ||
+                entryDesc == targetName ||
+                (entryActId.isNotEmpty && matchingIds.contains(entryActId)) ||
+                (entryAct.isNotEmpty && matchingIds.contains(entryAct));
+            if (!actOk) return false;
+          }
         }
       }
       if (!scopeOnly && !_selectedTypes.contains(entry.type)) {
@@ -1692,18 +1708,49 @@ class _ReportsViewState extends State<_ReportsView> {
     double equipmentTotal = 0;
     double grandTotal = 0;
     double grandPaid = 0;
+    final projForShare = _selectedProjectId != 'all'
+        ? projectProvider.projects.where((p) => p.id == _selectedProjectId).firstOrNull
+        : null;
+    final hasPhaseShare = _selectedProjectId != 'all' && _selectedPhaseId != null && _selectedPhaseId != 'Select Phase';
+    final hasActShare = _selectedProjectId != 'all' && _selectedActivityName != null && _selectedActivityName != 'Select Activity';
+    final sharePhaseName = hasPhaseShare
+        ? projForShare?.selectedPhases?.where((ph) => ph.id == _selectedPhaseId).firstOrNull?.phaseName
+        : null;
+    final shareActIds = hasActShare
+        ? (hasPhaseShare
+                ? (projForShare?.selectedPhases?.where((ph) => ph.id == _selectedPhaseId).firstOrNull?.activities ?? const [])
+                : (projForShare?.selectedPhases?.expand((ph) => ph.activities) ?? const []))
+            .where((a) => a.name.trim().toLowerCase() == _selectedActivityName!.trim().toLowerCase() && a.id.isNotEmpty)
+            .map((a) => a.id.trim().toLowerCase())
+            .toSet()
+        : const <String>{};
     for (final entry in filtered) {
-      grandTotal += entry.amount;
-      grandPaid += entry.paidAmount;
+      double amt = entry.amount;
+      double paid = entry.paidAmount;
+      if (entry.phaseAllocations.isNotEmpty && (hasPhaseShare || hasActShare)) {
+        final share = matchingAllocationShare(
+          entry,
+          phaseId: _selectedPhaseId,
+          phaseName: sharePhaseName,
+          activityName: _selectedActivityName,
+          activityIds: shareActIds,
+        );
+        if (share != null && share.matched > 0) {
+          amt = share.amount;
+          paid = round2(entry.paidAmount * (share.percentage / 100.0));
+        }
+      }
+      grandTotal += amt;
+      grandPaid += paid;
       switch (entry.type) {
         case EntryType.material:
-          materialTotal += entry.amount;
+          materialTotal += amt;
           break;
         case EntryType.labour:
-          labourTotal += entry.amount;
+          labourTotal += amt;
           break;
         case EntryType.equipment:
-          equipmentTotal += entry.amount;
+          equipmentTotal += amt;
           break;
       }
     }

@@ -8,6 +8,7 @@ import 'package:buildtrack_mobile/models/project_model.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:buildtrack_mobile/common/utils/currency_formatter.dart';
+import 'package:buildtrack_mobile/common/utils/phase_allocation_helper.dart';
 import 'dart:convert';
 import 'package:buildtrack_mobile/common/widgets/entry_widgets.dart';
 import 'package:buildtrack_mobile/common/widgets/log_sheet.dart';
@@ -1074,33 +1075,23 @@ class _TrackerActivityRowState extends State<_TrackerActivityRow> {
     final allocEqu = currentActivity.budgetEquipment ?? 0.0;
     final allocTotal = allocMat + allocLab + allocEqu;
 
-    bool matchesActivity(EntryModel e) {
-      if (currentActivity.id.isNotEmpty && e.activityId == currentActivity.id) {
-        return true;
-      }
-      final actNameLower = currentActivity.name.trim().toLowerCase();
-      if (e.activity != null && e.activity!.trim().toLowerCase() == actNameLower) {
-        return true;
-      }
-      if (e.activityId != null && e.activityId!.trim().toLowerCase() == actNameLower) {
-        return true;
-      }
-      return false;
-    }
+    double shareOf(EntryModel e) => activitySpendShare(
+          e,
+          activityId: currentActivity.id,
+          activityName: currentActivity.name,
+        );
 
-    final actEntries = entries.where(matchesActivity).toList();
-
-    final spentMat = actEntries
+    final spentMat = entries
         .where((e) => e.type == EntryType.material)
-        .fold(0.0, (sum, e) => sum + e.amount);
+        .fold(0.0, (sum, e) => sum + shareOf(e));
 
-    final spentLab = actEntries
+    final spentLab = entries
         .where((e) => e.type == EntryType.labour)
-        .fold(0.0, (sum, e) => sum + e.amount);
+        .fold(0.0, (sum, e) => sum + shareOf(e));
 
-    final spentEqu = actEntries
+    final spentEqu = entries
         .where((e) => e.type == EntryType.equipment)
-        .fold(0.0, (sum, e) => sum + e.amount);
+        .fold(0.0, (sum, e) => sum + shareOf(e));
 
     final spentTotal = spentMat + spentLab + spentEqu;
 

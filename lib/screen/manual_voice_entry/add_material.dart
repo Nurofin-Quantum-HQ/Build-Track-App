@@ -16,6 +16,7 @@ import 'package:buildtrack_mobile/controller/inventory_provider.dart';
 import 'package:buildtrack_mobile/controller/project_provider.dart';
 import 'package:buildtrack_mobile/models/construction_models.dart';
 import 'package:buildtrack_mobile/models/project_model.dart';
+import 'package:buildtrack_mobile/common/utils/phase_allocation_helper.dart';
 import 'package:buildtrack_mobile/controller/role_manager.dart';
 class AddMaterialScreen extends StatefulWidget {
   const AddMaterialScreen({super.key});
@@ -30,6 +31,7 @@ class _AddMaterialScreenState extends State<AddMaterialScreen> {
   String? _selectedPhaseId;
   String? _selectedActivity;
   String? _selectedActivityId;
+  List<PhaseAllocation> _phaseAllocations = const [];
   Map<String, dynamic>? _duplicateContext;
   List<String> _floors = [];
   List<String> _phases = [];
@@ -194,6 +196,9 @@ class _AddMaterialScreenState extends State<AddMaterialScreen> {
           } else {
             _selectedProjectId = routeProjectId;
           }
+        }
+        if (args['phaseAllocations'] != null) {
+          _phaseAllocations = parsePhaseAllocations(args['phaseAllocations']);
         }
         _isDuplicate = args['isDuplicate'] as bool? ?? false;
         _entryExit = args['entryExit']?.toString();
@@ -873,6 +878,9 @@ class _AddMaterialScreenState extends State<AddMaterialScreen> {
       }
       _selectedPhase = resolvedPhase;
       _selectedPhaseId = resolvedPhaseId;
+      if (latest['phaseAllocations'] != null) {
+        _phaseAllocations = parsePhaseAllocations(latest['phaseAllocations']);
+      }
       debugPrint('PHASE => $_selectedPhase  PHASE_ID => $_selectedPhaseId');
     } else {
       debugPrint('PHASE => NO DATA (both name and ID empty)');
@@ -1123,7 +1131,11 @@ class _AddMaterialScreenState extends State<AddMaterialScreen> {
               : null),
       "gst": double.tryParse(_gstCtrl.text) ?? 0,
       "isWithGst": _isWithGst,
-      "amount": (_finalTotal() * 100).round() / 100, // no float noise (3600.0030000000006)
+      "amount": (_finalTotal() * 100).round() / 100,
+      if (_phaseAllocations.isNotEmpty)
+        "phaseAllocations": distributeAllocations(_phaseAllocations, _finalTotal()).map((a) => a.toJson()).toList()
+      else if (_isEditing)
+        "phaseAllocations": const [], // no float noise (3600.0030000000006)
       if (_sourceTransactionId != null)
         "sourceTransactionId": _sourceTransactionId,
       if (_selectedFloor != null ||
@@ -1907,6 +1919,7 @@ class _AddMaterialScreenState extends State<AddMaterialScreen> {
                             _selectedPhaseId = null;
                             _selectedActivity = null;
                             _selectedActivityId = null;
+                            _phaseAllocations = const [];
                             _projectError = null;
                             _floorWarning = null;
                             _phaseWarning = null;
@@ -1959,6 +1972,20 @@ class _AddMaterialScreenState extends State<AddMaterialScreen> {
                                 : null;
                             _activityError = null;
                             _activityWarning = null;
+                          });
+                        },
+                        phaseAllocations: _phaseAllocations,
+                        totalAmount: _finalTotal(),
+                        onSplitChanged: (allocs) {
+                          final prim = primaryAllocation(allocs);
+                          setState(() {
+                            _phaseAllocations = allocs;
+                            if (prim != null) {
+                              _selectedPhase = prim.phase;
+                              _selectedPhaseId = prim.phaseId.isNotEmpty ? prim.phaseId : _derivePhaseId(prim.phase);
+                              _selectedActivity = prim.activity.isNotEmpty ? prim.activity : null;
+                              _selectedActivityId = prim.activityId.isNotEmpty ? prim.activityId : _deriveActivityId(_selectedActivity);
+                            }
                           });
                         },
                       ),
