@@ -3998,7 +3998,6 @@ class _EditPhaseSheetState extends State<_EditPhaseSheet> {
   late final TextEditingController _nameCtrl;
   final _newActCtrl = TextEditingController();
   late final List<_DraftPhaseAct> _acts;
-  late bool _syncProjectBudget;
   String? _error;
   bool _saving = false;
 
@@ -4008,7 +4007,6 @@ class _EditPhaseSheetState extends State<_EditPhaseSheet> {
   void initState() {
     super.initState();
     _nameCtrl = TextEditingController(text: widget.phase.phaseName);
-    _syncProjectBudget = widget.project.totalBudget == 0;
     _acts = [
       for (final a in widget.phase.activities)
         _DraftPhaseAct(
@@ -4122,7 +4120,6 @@ class _EditPhaseSheetState extends State<_EditPhaseSheet> {
       widget.phase.id,
       name: pName,
       activities: built,
-      syncProjectBudget: _syncProjectBudget,
     );
     if (!mounted) return;
     if (ok) {
@@ -4327,12 +4324,12 @@ class _EditPhaseSheetState extends State<_EditPhaseSheet> {
                 ],
               ),
             ),
-            CheckboxListTile(
-              contentPadding: EdgeInsets.zero,
-              dense: true,
-              value: _syncProjectBudget,
-              onChanged: (v) => setState(() => _syncProjectBudget = v ?? false),
-              title: Text('Update project total budget from all activities', style: BtText.caption(context, color: Bt.ink2)),
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 6),
+              child: Text(
+                'Total project budget updates automatically from all phases & activities.',
+                style: TextStyle(fontSize: 12, color: Bt.ink3),
+              ),
             ),
             Row(
               children: [
