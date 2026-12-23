@@ -703,6 +703,12 @@ class _ActivePhaseCard extends StatelessWidget {
     );
   }
 }
+String _stripRomanPrefix(String name) {
+  final re = RegExp(r'^(?:(?:VIII|VII|III|XII|XI|VI|IV|IX|II|V|X)|I)(?:[.)]\s*|\s*-\s+|\s+)(?=[A-Za-z])');
+  final cleaned = name.replaceFirst(re, '').trim();
+  return cleaned.isEmpty ? name : cleaned;
+}
+
 class _TrackerPhaseCard extends StatelessWidget {
   const _TrackerPhaseCard({
     super.key,
@@ -792,7 +798,7 @@ class _TrackerPhaseCard extends StatelessWidget {
                               children: [
                                 Expanded(
                                   child: Text(
-                                    phase.phaseName,
+                                    _stripRomanPrefix(phase.phaseName),
                                     maxLines: 2,
                                     overflow: TextOverflow.ellipsis,
                                     style: BtText.body(context, weight: FontWeight.w600, color: total > 0 && done == 0 && !isActive ? Bt.ink2 : Bt.ink),
@@ -1150,6 +1156,7 @@ class _TrackerActivityRowState extends State<_TrackerActivityRow> {
                     context,
                     projectId: widget.project.id,
                     phase: widget.phase,
+                    allPhases: currentProject.selectedPhases ?? const [],
                     activity: currentActivity,
                     linkedSpend: spentTotal,
                   ),
@@ -3954,6 +3961,7 @@ Future<void> _showEditActivitySheet(
   BuildContext context, {
   required String projectId,
   required ProjectPhase phase,
+  required List<ProjectPhase> allPhases,
   required ProjectActivity activity,
   required double linkedSpend,
 }) async {
@@ -3969,6 +3977,7 @@ Future<void> _showEditActivitySheet(
     builder: (_) => _EditActivitySheet(
       projectId: projectId,
       phase: phase,
+      allPhases: allPhases,
       activity: activity,
       linkedSpend: linkedSpend,
     ),
@@ -3985,11 +3994,13 @@ class _EditActivitySheet extends StatefulWidget {
   const _EditActivitySheet({
     required this.projectId,
     required this.phase,
+    required this.allPhases,
     required this.activity,
     required this.linkedSpend,
   });
   final String projectId;
   final ProjectPhase phase;
+  final List<ProjectPhase> allPhases;
   final ProjectActivity activity;
   final double linkedSpend;
   @override
@@ -4003,6 +4014,7 @@ class _EditActivitySheetState extends State<_EditActivitySheet> {
   late final TextEditingController _labCtrl;
   late final TextEditingController _equCtrl;
   late bool _completed;
+  late String _targetPhaseId;
   DateTime? _completedAt;
   String? _nameError;
   bool _saving = false;
@@ -4025,6 +4037,7 @@ class _EditActivitySheetState extends State<_EditActivitySheet> {
     _labCtrl = TextEditingController(text: _fmtBud(widget.activity.budgetLabour));
     _equCtrl = TextEditingController(text: _fmtBud(widget.activity.budgetEquipment));
     _completed = widget.activity.completed;
+    _targetPhaseId = widget.phase.id;
     final dt = widget.activity.completedAt;
     _completedAt = (dt != null && !(dt.year == 2000 && dt.month == 1 && dt.day == 1)) ? dt : null;
     for (final c in [_matCtrl, _labCtrl, _equCtrl]) {
@@ -4082,6 +4095,7 @@ class _EditActivitySheetState extends State<_EditActivitySheet> {
       widget.projectId,
       widget.phase.id,
       widget.activity.id,
+      targetPhaseId: _targetPhaseId,
       name: trimmed,
       completed: _completed,
       completedAt: _completed ? (_completedAt ?? DateTime.now()) : null,
@@ -4166,6 +4180,30 @@ class _EditActivitySheetState extends State<_EditActivitySheet> {
                 decoration: const InputDecoration(hintText: 'Enter activity name'),
               ),
             ),
+            if (widget.allPhases.length > 1) ...[
+              const SizedBox(height: 14),
+              BtField(
+                label: 'Phase',
+                child: DropdownButtonFormField<String>(
+                  initialValue: _targetPhaseId,
+                  isExpanded: true,
+                  decoration: const InputDecoration(),
+                  items: [
+                    for (var i = 0; i < widget.allPhases.length; i++)
+                      DropdownMenuItem(
+                        value: widget.allPhases[i].id,
+                        child: Text(
+                          '${(i + 1).toString().padLeft(2, '0')} · ${_stripRomanPrefix(widget.allPhases[i].phaseName)}',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                  ],
+                  onChanged: (v) {
+                    if (v != null) setState(() => _targetPhaseId = v);
+                  },
+                ),
+              ),
+            ],
             const SizedBox(height: 14),
             Container(
               decoration: BoxDecoration(

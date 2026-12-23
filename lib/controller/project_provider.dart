@@ -1411,6 +1411,7 @@ class ProjectProvider extends ChangeNotifier {
     String projectId,
     String phaseId,
     String activityId, {
+    String? targetPhaseId,
     required String name,
     required bool completed,
     DateTime? completedAt,
@@ -1427,22 +1428,25 @@ class ProjectProvider extends ChangeNotifier {
     final projectIndex = _projects.indexWhere((p) => p.id == projectId);
     if (projectIndex == -1) return false;
     final phases = List<ProjectPhase>.from(_projects[projectIndex].selectedPhases ?? []);
-    final pIdx = phases.indexWhere((ph) => ph.id == phaseId);
-    if (pIdx == -1) return false;
-    final phase = phases[pIdx];
-    final aIdx = phase.activities.indexWhere((a) => a.id == activityId);
+    final srcIdx = phases.indexWhere((ph) => ph.id == phaseId);
+    if (srcIdx == -1) return false;
+    final dstId = (targetPhaseId != null && targetPhaseId.isNotEmpty) ? targetPhaseId : phaseId;
+    final dstIdx = phases.indexWhere((ph) => ph.id == dstId);
+    if (dstIdx == -1) return false;
+    final srcPhase = phases[srcIdx];
+    final dstPhase = phases[dstIdx];
+    final aIdx = srcPhase.activities.indexWhere((a) => a.id == activityId);
     if (aIdx == -1) return false;
-    final dup = phase.activities.any(
+    final dup = dstPhase.activities.any(
       (a) => a.id != activityId && a.name.trim().toLowerCase() == trimmed.toLowerCase(),
     );
     if (dup) {
-      _lastSaveError = 'This phase already has an activity with this name.';
+      _lastSaveError = 'Target phase already has an activity with this name.';
       return false;
     }
-    final current = phase.activities[aIdx];
+    final current = srcPhase.activities[aIdx];
     final renamed = trimmed != current.name.trim();
-    final updatedActivities = List<ProjectActivity>.from(phase.activities);
-    updatedActivities[aIdx] = current.copyWith(
+    final updatedAct = current.copyWith(
       name: trimmed,
       isCustom: renamed ? true : current.isCustom,
       completed: completed,
@@ -1453,7 +1457,18 @@ class ProjectProvider extends ChangeNotifier {
       budgetLabour: budgetLabour,
       budgetEquipment: budgetEquipment,
     );
-    phases[pIdx] = phase.copyWith(activities: updatedActivities);
+    if (dstIdx == srcIdx) {
+      final updatedActivities = List<ProjectActivity>.from(srcPhase.activities);
+      updatedActivities[aIdx] = updatedAct;
+      phases[srcIdx] = srcPhase.copyWith(activities: updatedActivities);
+    } else {
+      phases[srcIdx] = srcPhase.copyWith(
+        activities: srcPhase.activities.where((a) => a.id != activityId).toList(),
+      );
+      phases[dstIdx] = dstPhase.copyWith(
+        activities: [...dstPhase.activities, updatedAct],
+      );
+    }
     return _persistSelectedPhases(projectId, phases);
   }
 
