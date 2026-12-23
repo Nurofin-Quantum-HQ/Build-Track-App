@@ -204,72 +204,112 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
             ),
           ),
           if (hasNewTracker)
-            canEditTracker && selectedPhases.length > 1
-                ? ReorderableListView.builder(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    buildDefaultDragHandles: false,
-                    itemCount: selectedPhases.length,
-                    proxyDecorator: (child, index, animation) => Material(
-                      elevation: 6,
-                      color: Colors.transparent,
-                      borderRadius: BorderRadius.circular(Bt.rCard),
-                      child: child,
-                    ),
-                    onReorderStart: (_) => setState(() => _collapseToken++),
-                    onReorder: (oldIndex, newIndex) => _reorderPhases(project, oldIndex, newIndex),
-                    itemBuilder: (context, i) => _TrackerPhaseCard(
-                      key: ValueKey('phase_${selectedPhases[i].id}'),
-                      index: i,
-                      dragIndex: i,
-                      phase: selectedPhases[i],
-                      project: project,
-                      isActive: selectedPhases[i].id == activeId,
-                      isExpanded: _isExpanded(selectedPhases[i], activeId),
-                      onToggleExpand: () => setState(() {
-                        final id = selectedPhases[i].id;
-                        if (_toggled.contains(id)) {
-                          _toggled.remove(id);
-                        } else {
-                          _toggled.add(id);
-                        }
-                      }),
-                      canUpdate: canUpdate,
-                      canEditTracker: canEditTracker,
-                      collapseToken: _collapseToken,
-                      onToggleActivity: (activity) => _toggleActivity(project, activity),
-                      onReorderActivities: (oldIdx, newIdx) => _reorderActivities(project, selectedPhases[i].id, oldIdx, newIdx),
-                      onDragActivityStart: () => setState(() => _collapseToken++),
-                    ),
-                  )
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      for (var i = 0; i < selectedPhases.length; i++)
-                        _TrackerPhaseCard(
-                          key: ValueKey('phase_${selectedPhases[i].id}'),
-                          index: i,
-                          phase: selectedPhases[i],
-                          project: project,
-                          isActive: selectedPhases[i].id == activeId,
-                          isExpanded: _isExpanded(selectedPhases[i], activeId),
-                          onToggleExpand: () => setState(() {
-                            final id = selectedPhases[i].id;
-                            if (_toggled.contains(id)) {
-                              _toggled.remove(id);
-                            } else {
-                              _toggled.add(id);
-                            }
-                          }),
-                          canUpdate: canUpdate,
-                          canEditTracker: canEditTracker,
-                          collapseToken: _collapseToken,
-                          onToggleActivity: (activity) => _toggleActivity(project, activity),
-                          onReorderActivities: canEditTracker ? (oldIdx, newIdx) => _reorderActivities(project, selectedPhases[i].id, oldIdx, newIdx) : null,
-                          onDragActivityStart: () => setState(() => _collapseToken++),
+            Builder(builder: (context) {
+              final phaseMeta = _computePhaseDisplayMeta(selectedPhases);
+              Widget buildPhaseEntry(int i, {int? dragIdx}) {
+                final ph = selectedPhases[i];
+                final meta = phaseMeta[i];
+                final card = _TrackerPhaseCard(
+                  key: dragIdx == null ? ValueKey('phase_${ph.id}') : null,
+                  index: i,
+                  displayNumber: meta.number,
+                  displayTitle: meta.label,
+                  isSubPhase: meta.isSubPhase,
+                  dragIndex: dragIdx,
+                  phase: ph,
+                  project: project,
+                  isActive: ph.id == activeId,
+                  isExpanded: _isExpanded(ph, activeId),
+                  onToggleExpand: () => setState(() {
+                    final id = ph.id;
+                    if (_toggled.contains(id)) {
+                      _toggled.remove(id);
+                    } else {
+                      _toggled.add(id);
+                    }
+                  }),
+                  canUpdate: canUpdate,
+                  canEditTracker: canEditTracker,
+                  collapseToken: _collapseToken,
+                  onToggleActivity: (activity) => _toggleActivity(project, activity),
+                  onReorderActivities: canEditTracker
+                      ? (oldIdx, newIdx) => _reorderActivities(project, ph.id, oldIdx, newIdx)
+                      : null,
+                  onDragActivityStart: () => setState(() => _collapseToken++),
+                );
+                if (!meta.showGroupHeader && !meta.isSubPhase) {
+                  return dragIdx != null
+                      ? KeyedSubtree(key: ValueKey('phase_${ph.id}'), child: card)
+                      : card;
+                }
+                return Column(
+                  key: ValueKey('phase_${ph.id}'),
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (meta.showGroupHeader)
+                      Padding(
+                        padding: EdgeInsets.fromLTRB(4, i == 0 ? 0 : 8, 4, 6),
+                        child: Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: context.bt.accentSoft,
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(
+                                meta.groupHeaderNum,
+                                style: BtText.mono(context, size: 11, color: context.bt.accentInk),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                meta.groupHeaderLabel,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: BtText.subhead(context, weight: FontWeight.w700, color: Bt.ink),
+                              ),
+                            ),
+                            Text(
+                              '${meta.runCount} sub-phases',
+                              style: BtText.caption(context),
+                            ),
+                          ],
                         ),
-                    ],
-                  )
+                      ),
+                    Padding(
+                      padding: EdgeInsets.only(left: meta.isSubPhase ? 12 : 0),
+                      child: card,
+                    ),
+                  ],
+                );
+              }
+
+              return canEditTracker && selectedPhases.length > 1
+                  ? ReorderableListView.builder(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      buildDefaultDragHandles: false,
+                      itemCount: selectedPhases.length,
+                      proxyDecorator: (child, index, animation) => Material(
+                        elevation: 6,
+                        color: Colors.transparent,
+                        borderRadius: BorderRadius.circular(Bt.rCard),
+                        child: child,
+                      ),
+                      onReorderStart: (_) => setState(() => _collapseToken++),
+                      onReorder: (oldIndex, newIndex) => _reorderPhases(project, oldIndex, newIndex),
+                      itemBuilder: (context, i) => buildPhaseEntry(i, dragIdx: i),
+                    )
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (var i = 0; i < selectedPhases.length; i++)
+                          buildPhaseEntry(i),
+                      ],
+                    );
+            })
           else
             const BtCard(
               child: BtEmpty(
@@ -709,6 +749,90 @@ String _stripRomanPrefix(String name) {
   return cleaned.isEmpty ? name : cleaned;
 }
 
+class _PhaseDisplayMeta {
+  const _PhaseDisplayMeta({
+    required this.number,
+    required this.label,
+    required this.isSubPhase,
+    required this.parentLabel,
+    required this.showGroupHeader,
+    required this.groupHeaderNum,
+    required this.groupHeaderLabel,
+    required this.runCount,
+  });
+  final String number;
+  final String label;
+  final bool isSubPhase;
+  final String parentLabel;
+  final bool showGroupHeader;
+  final String groupHeaderNum;
+  final String groupHeaderLabel;
+  final int runCount;
+}
+
+List<_PhaseDisplayMeta> _computePhaseDisplayMeta(List<ProjectPhase> phases) {
+  final splitRe = RegExp(r'\s+-\s+');
+  final parsed = [
+    for (final ph in phases)
+      () {
+        final cleaned = _stripRomanPrefix(ph.phaseName);
+        final m = splitRe.firstMatch(cleaned);
+        if (m != null && m.start > 0 && m.end < cleaned.length) {
+          final left = cleaned.substring(0, m.start).trim();
+          final right = cleaned.substring(m.end).trim();
+          if (left.isNotEmpty && right.isNotEmpty) {
+            return (cleaned: cleaned, groupKey: left.toLowerCase(), groupLabel: left, subLabel: right);
+          }
+        }
+        return (cleaned: cleaned, groupKey: null as String?, groupLabel: cleaned, subLabel: cleaned);
+      }(),
+  ];
+
+  final out = <_PhaseDisplayMeta>[];
+  var mainNum = 0;
+  var i = 0;
+  while (i < parsed.length) {
+    final cur = parsed[i];
+    mainNum++;
+    if (cur.groupKey != null) {
+      var j = i + 1;
+      while (j < parsed.length && parsed[j].groupKey == cur.groupKey) {
+        j++;
+      }
+      final runLen = j - i;
+      if (runLen >= 2) {
+        for (var k = 0; k < runLen; k++) {
+          final item = parsed[i + k];
+          out.add(_PhaseDisplayMeta(
+            number: '$mainNum.${k + 1}',
+            label: item.subLabel,
+            isSubPhase: true,
+            parentLabel: item.groupLabel,
+            showGroupHeader: k == 0,
+            groupHeaderNum: '$mainNum',
+            groupHeaderLabel: item.groupLabel,
+            runCount: runLen,
+          ));
+        }
+        i = j;
+        continue;
+      }
+    }
+    out.add(_PhaseDisplayMeta(
+      number: '$mainNum',
+      label: cur.cleaned,
+      isSubPhase: false,
+      parentLabel: '',
+      showGroupHeader: false,
+      groupHeaderNum: '',
+      groupHeaderLabel: '',
+      runCount: 1,
+    ));
+    i++;
+  }
+  return out;
+}
+
 class _TrackerPhaseCard extends StatelessWidget {
   const _TrackerPhaseCard({
     super.key,
@@ -719,6 +843,9 @@ class _TrackerPhaseCard extends StatelessWidget {
     required this.isExpanded,
     required this.onToggleExpand,
     required this.onToggleActivity,
+    this.displayNumber,
+    this.displayTitle,
+    this.isSubPhase = false,
     this.canUpdate = true,
     this.canEditTracker = false,
     this.dragIndex,
@@ -726,6 +853,9 @@ class _TrackerPhaseCard extends StatelessWidget {
     this.onReorderActivities,
     this.onDragActivityStart,
   });
+  final String? displayNumber;
+  final String? displayTitle;
+  final bool isSubPhase;
   /// False → no tick / "Update progress" controls (the user can't save them).
   final bool canUpdate;
   final bool canEditTracker;
@@ -780,9 +910,9 @@ class _TrackerPhaseCard extends StatelessWidget {
                           ),
                         ),
                       SizedBox(
-                        width: 26,
+                        width: isSubPhase ? 34 : 28,
                         child: Text(
-                          (index + 1).toString().padLeft(2, '0'),
+                          displayNumber ?? (index + 1).toString(),
                           style: BtText.mono(context, size: 11, color: isActive ? bt.accentInk : Bt.ink3),
                         ),
                       ),
@@ -798,7 +928,7 @@ class _TrackerPhaseCard extends StatelessWidget {
                               children: [
                                 Expanded(
                                   child: Text(
-                                    _stripRomanPrefix(phase.phaseName),
+                                    displayTitle ?? _stripRomanPrefix(phase.phaseName),
                                     maxLines: 2,
                                     overflow: TextOverflow.ellipsis,
                                     style: BtText.body(context, weight: FontWeight.w600, color: total > 0 && done == 0 && !isActive ? Bt.ink2 : Bt.ink),
@@ -4188,16 +4318,21 @@ class _EditActivitySheetState extends State<_EditActivitySheet> {
                   initialValue: _targetPhaseId,
                   isExpanded: true,
                   decoration: const InputDecoration(),
-                  items: [
-                    for (var i = 0; i < widget.allPhases.length; i++)
-                      DropdownMenuItem(
-                        value: widget.allPhases[i].id,
-                        child: Text(
-                          '${(i + 1).toString().padLeft(2, '0')} · ${_stripRomanPrefix(widget.allPhases[i].phaseName)}',
-                          overflow: TextOverflow.ellipsis,
+                  items: () {
+                    final metaList = _computePhaseDisplayMeta(widget.allPhases);
+                    return [
+                      for (var i = 0; i < widget.allPhases.length; i++)
+                        DropdownMenuItem(
+                          value: widget.allPhases[i].id,
+                          child: Text(
+                            metaList[i].isSubPhase
+                                ? '${metaList[i].number} · ${metaList[i].parentLabel} — ${metaList[i].label}'
+                                : '${metaList[i].number} · ${metaList[i].label}',
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
-                      ),
-                  ],
+                    ];
+                  }(),
                   onChanged: (v) {
                     if (v != null) setState(() => _targetPhaseId = v);
                   },
