@@ -50,8 +50,11 @@ class _PhaseSplitSheetState extends State<_PhaseSplitSheet> {
   int _tab = 0; // 0 = Pick, 1 = Split
   bool _byActivity = false; // strictly separate: false = By Phase, true = By Activity
 
+  String _phaseKey(PhaseAllocation a) =>
+      (a.phaseId.isNotEmpty ? a.phaseId : a.phase).trim().toLowerCase();
+
   String _key(PhaseAllocation a) =>
-      '${(a.phaseId.isNotEmpty ? a.phaseId : a.phase).trim().toLowerCase()}::'
+      '${_phaseKey(a)}::'
       '${(a.activityId.isNotEmpty ? a.activityId : a.activity).trim().toLowerCase()}';
 
   double get _totalPct => round2(_rows.fold(0.0, (s, r) => s + r.percentage));
@@ -83,6 +86,32 @@ class _PhaseSplitSheetState extends State<_PhaseSplitSheet> {
     // Start at 0% so users can pick multiple items first, then tap 30/30/40 or Equal split.
     setState(() {
       _rows.add(item.copyWith(percentage: 0.0));
+    });
+  }
+
+  void _addAllForPhase(ProjectPhase ph, List<ProjectActivity> acts) {
+    if (acts.isEmpty) return;
+    final used = _rows.map(_key).toSet();
+    final additions = <PhaseAllocation>[];
+    for (final act in acts) {
+      final item = PhaseAllocation(
+        phaseId: ph.id,
+        phase: ph.phaseName,
+        activityId: act.id,
+        activity: act.name,
+        percentage: 0.0,
+      );
+      if (used.add(_key(item))) additions.add(item);
+    }
+    if (additions.isEmpty) return;
+    setState(() {
+      _rows.addAll(additions);
+    });
+  }
+
+  void _removePhase(String phaseKey) {
+    setState(() {
+      _rows.removeWhere((r) => _phaseKey(r) == phaseKey);
     });
   }
 
@@ -341,7 +370,27 @@ class _PhaseSplitSheetState extends State<_PhaseSplitSheet> {
                                         ],
                                       ),
                                       trailing: _byActivity
-                                          ? null
+                                          ? (acts.isEmpty
+                                              ? null
+                                              : acts.every((a) => used.contains(_key(PhaseAllocation(
+                                                    phaseId: ph.id,
+                                                    phase: ph.phaseName,
+                                                    activityId: a.id,
+                                                    activity: a.name,
+                                                    percentage: 0,
+                                                  ))))
+                                                  ? const BtBadge(label: 'Added', tone: BtTone.green, dot: false)
+                                                  : TextButton.icon(
+                                                      onPressed: () => _addAllForPhase(ph, acts),
+                                                      icon: const Icon(Icons.add_rounded, size: 16),
+                                                      label: const Text('All'),
+                                                      style: TextButton.styleFrom(
+                                                        foregroundColor: Bt.ink,
+                                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                                        minimumSize: Size.zero,
+                                                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                                      ),
+                                                    ))
                                           : (phaseUsed
                                               ? const BtBadge(label: 'Added', tone: BtTone.green, dot: false)
                                               : IconButton(
@@ -424,74 +473,222 @@ class _PhaseSplitSheetState extends State<_PhaseSplitSheet> {
                                     message: 'Switch to Pick to add phases or activities.',
                                   ),
                                 )
-                              : ListView.builder(
-                                  itemCount: preview.length,
-                                  itemBuilder: (_, idx) {
-                                    final row = preview[idx];
-                                    return Container(
-                                      margin: const EdgeInsets.only(bottom: 10),
-                                      padding: const EdgeInsets.all(12),
-                                      decoration: BoxDecoration(
-                                        color: Bt.card,
-                                        borderRadius: BorderRadius.circular(Bt.rTile),
-                                        border: Border.all(color: Bt.line),
-                                      ),
-                                      child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                        children: [
-                                          Row(
-                                            children: [
-                                              Expanded(
-                                                child: Column(
-                                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                                  children: [
-                                                    Text(
-                                                      row.activity.isNotEmpty ? row.activity : row.phase,
-                                                      style: BtText.subhead(context, weight: FontWeight.w600, color: Bt.ink),
-                                                    ),
-                                                    Text(
-                                                      '${row.activity.isNotEmpty ? row.phase : 'Whole phase'}'
-                                                      '${widget.totalAmount > 0 ? ' · ${formatCurrency(row.amount)}' : ''}',
-                                                      style: BtText.caption(context),
-                                                    ),
-                                                  ],
+                              : _byActivity
+                                  ? Builder(builder: (_) {
+                                      final groups = <({String key, String phase, List<int> indices, double pct, double amt})>[];
+                                      final idxByKey = <String, int>{};
+                                      for (var i = 0; i < preview.length; i++) {
+                                        final row = preview[i];
+                                        final pk = _phaseKey(row);
+                                        final existingG = idxByKey[pk];
+                                        if (existingG == null) {
+                                          idxByKey[pk] = groups.length;
+                                          groups.add((
+                                            key: pk,
+                                            phase: row.phase,
+                                            indices: [i],
+                                            pct: round2(row.percentage),
+                                            amt: round2(row.amount),
+                                          ));
+                                        } else {
+                                          final cur = groups[existingG];
+                                          groups[existingG] = (
+                                            key: cur.key,
+                                            phase: cur.phase,
+                                            indices: [...cur.indices, i],
+                                            pct: round2(cur.pct + row.percentage),
+                                            amt: round2(cur.amt + row.amount),
+                                          );
+                                        }
+                                      }
+                                      return ListView.builder(
+                                        itemCount: groups.length,
+                                        itemBuilder: (_, gIdx) {
+                                          final g = groups[gIdx];
+                                          return Container(
+                                            margin: const EdgeInsets.only(bottom: 12),
+                                            decoration: BoxDecoration(
+                                              color: Bt.card,
+                                              borderRadius: BorderRadius.circular(Bt.rTile),
+                                              border: Border.all(color: Bt.line),
+                                            ),
+                                            child: Column(
+                                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                                              children: [
+                                                Container(
+                                                  padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+                                                  decoration: const BoxDecoration(
+                                                    color: Bt.fill,
+                                                    borderRadius: BorderRadius.vertical(top: Radius.circular(Bt.rTile)),
+                                                  ),
+                                                  child: Row(
+                                                    children: [
+                                                      Expanded(
+                                                        child: Column(
+                                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                                          children: [
+                                                            Text(
+                                                              g.phase,
+                                                              style: BtText.subhead(context, weight: FontWeight.w700, color: Bt.ink),
+                                                            ),
+                                                            Text(
+                                                              '${g.indices.length} ${g.indices.length == 1 ? 'activity' : 'activities'} · ${g.pct.toStringAsFixed(g.pct == g.pct.roundToDouble() ? 0 : 1)}%'
+                                                              '${widget.totalAmount > 0 ? ' · ${formatCurrency(g.amt)}' : ''}',
+                                                              style: BtText.caption(context),
+                                                            ),
+                                                          ],
+                                                        ),
+                                                      ),
+                                                      TextButton(
+                                                        onPressed: () => _removePhase(g.key),
+                                                        style: TextButton.styleFrom(
+                                                          foregroundColor: Bt.red,
+                                                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                                          minimumSize: Size.zero,
+                                                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                                        ),
+                                                        child: const Text('Remove'),
+                                                      ),
+                                                    ],
+                                                  ),
                                                 ),
-                                              ),
-                                              SizedBox(
-                                                width: 70,
-                                                child: _PctField(
-                                                  value: row.percentage,
-                                                  onChanged: (val) => setState(() {
-                                                    _rows[idx] = _rows[idx].copyWith(percentage: val);
+                                                for (var k = 0; k < g.indices.length; k++) ...[
+                                                  const Divider(height: 1, color: Bt.line),
+                                                  Builder(builder: (_) {
+                                                    final idx = g.indices[k];
+                                                    final row = preview[idx];
+                                                    return Padding(
+                                                      padding: const EdgeInsets.all(10),
+                                                      child: Column(
+                                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                                        children: [
+                                                          Row(
+                                                            children: [
+                                                              Expanded(
+                                                                child: Column(
+                                                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                                                  children: [
+                                                                    Text(
+                                                                      row.activity,
+                                                                      style: BtText.subhead(context, weight: FontWeight.w600, color: Bt.ink),
+                                                                    ),
+                                                                    if (widget.totalAmount > 0)
+                                                                      Text(
+                                                                        'Share · ${formatCurrency(row.amount)}',
+                                                                        style: BtText.caption(context),
+                                                                      ),
+                                                                  ],
+                                                                ),
+                                                              ),
+                                                              SizedBox(
+                                                                width: 70,
+                                                                child: _PctField(
+                                                                  value: row.percentage,
+                                                                  onChanged: (val) => setState(() {
+                                                                    _rows[idx] = _rows[idx].copyWith(percentage: val);
+                                                                  }),
+                                                                ),
+                                                              ),
+                                                              IconButton(
+                                                                icon: const Icon(Icons.delete_outline_rounded, color: Bt.red, size: 20),
+                                                                onPressed: () => setState(() => _rows.removeAt(idx)),
+                                                              ),
+                                                            ],
+                                                          ),
+                                                          const SizedBox(height: 6),
+                                                          Wrap(
+                                                            spacing: 6,
+                                                            runSpacing: 6,
+                                                            children: [
+                                                              for (final pct in _kPctPresets)
+                                                                ChoiceChip(
+                                                                  label: Text('$pct%'),
+                                                                  selected: (row.percentage - pct).abs() < 0.01,
+                                                                  onSelected: (_) => setState(() {
+                                                                    _rows[idx] = _rows[idx].copyWith(percentage: pct.toDouble());
+                                                                  }),
+                                                                ),
+                                                            ],
+                                                          ),
+                                                        ],
+                                                      ),
+                                                    );
                                                   }),
-                                                ),
+                                                ],
+                                              ],
+                                            ),
+                                          );
+                                        },
+                                      );
+                                    })
+                                  : ListView.builder(
+                                      itemCount: preview.length,
+                                      itemBuilder: (_, idx) {
+                                        final row = preview[idx];
+                                        return Container(
+                                          margin: const EdgeInsets.only(bottom: 10),
+                                          padding: const EdgeInsets.all(12),
+                                          decoration: BoxDecoration(
+                                            color: Bt.card,
+                                            borderRadius: BorderRadius.circular(Bt.rTile),
+                                            border: Border.all(color: Bt.line),
+                                          ),
+                                          child: Column(
+                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            children: [
+                                              Row(
+                                                children: [
+                                                  Expanded(
+                                                    child: Column(
+                                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                                      children: [
+                                                        Text(
+                                                          row.phase,
+                                                          style: BtText.subhead(context, weight: FontWeight.w600, color: Bt.ink),
+                                                        ),
+                                                        Text(
+                                                          'Whole phase'
+                                                          '${widget.totalAmount > 0 ? ' · ${formatCurrency(row.amount)}' : ''}',
+                                                          style: BtText.caption(context),
+                                                        ),
+                                                      ],
+                                                    ),
+                                                  ),
+                                                  SizedBox(
+                                                    width: 70,
+                                                    child: _PctField(
+                                                      value: row.percentage,
+                                                      onChanged: (val) => setState(() {
+                                                        _rows[idx] = _rows[idx].copyWith(percentage: val);
+                                                      }),
+                                                    ),
+                                                  ),
+                                                  IconButton(
+                                                    icon: const Icon(Icons.delete_outline_rounded, color: Bt.red, size: 20),
+                                                    onPressed: () => setState(() => _rows.removeAt(idx)),
+                                                  ),
+                                                ],
                                               ),
-                                              IconButton(
-                                                icon: const Icon(Icons.delete_outline_rounded, color: Bt.red, size: 20),
-                                                onPressed: () => setState(() => _rows.removeAt(idx)),
+                                              const SizedBox(height: 8),
+                                              Wrap(
+                                                spacing: 6,
+                                                runSpacing: 6,
+                                                children: [
+                                                  for (final pct in _kPctPresets)
+                                                    ChoiceChip(
+                                                      label: Text('$pct%'),
+                                                      selected: (row.percentage - pct).abs() < 0.01,
+                                                      onSelected: (_) => setState(() {
+                                                        _rows[idx] = _rows[idx].copyWith(percentage: pct.toDouble());
+                                                      }),
+                                                    ),
+                                                ],
                                               ),
                                             ],
                                           ),
-                                          const SizedBox(height: 8),
-                                          Wrap(
-                                            spacing: 6,
-                                            runSpacing: 6,
-                                            children: [
-                                              for (final pct in _kPctPresets)
-                                                ChoiceChip(
-                                                  label: Text('$pct%'),
-                                                  selected: (row.percentage - pct).abs() < 0.01,
-                                                  onSelected: (_) => setState(() {
-                                                    _rows[idx] = _rows[idx].copyWith(percentage: pct.toDouble());
-                                                  }),
-                                                ),
-                                            ],
-                                          ),
-                                        ],
-                                      ),
-                                    );
-                                  },
-                                ),
+                                        );
+                                      },
+                                    ),
                         ),
                       ],
                     ),

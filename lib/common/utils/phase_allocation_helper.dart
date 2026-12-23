@@ -8,15 +8,19 @@ List<PhaseAllocation> distributeAllocations(
 ) {
   if (items.isEmpty) return const [];
   final total = totalAmount < 0 ? 0.0 : round2(totalAmount);
+  final totalPct = round2(items.fold(0.0, (s, item) => s + item.percentage));
+  final absorbRemainder = (totalPct - 100.0).abs() <= 0.01;
   var running = 0.0;
   final out = <PhaseAllocation>[];
   for (var i = 0; i < items.length; i++) {
     final item = items[i];
     final pct = round2(item.percentage);
-    final amt = i == items.length - 1
+    final amt = absorbRemainder && i == items.length - 1
         ? round2((total - running).clamp(0.0, total))
         : round2((total * pct) / 100);
-    if (i < items.length - 1) running = round2(running + amt);
+    if (!absorbRemainder || i < items.length - 1) {
+      running = round2(running + amt);
+    }
     out.add(item.copyWith(percentage: pct, amount: amt));
   }
   return out;
