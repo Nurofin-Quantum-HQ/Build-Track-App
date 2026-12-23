@@ -48,6 +48,7 @@ class _PhaseSplitSheetState extends State<_PhaseSplitSheet> {
   final _searchCtrl = TextEditingController();
   final Set<String> _expanded = {};
   int _tab = 0; // 0 = Pick, 1 = Split
+  bool _includeActivities = true; // true = Phases & Activities, false = Phases only
 
   String _key(PhaseAllocation a) =>
       '${(a.phaseId.isNotEmpty ? a.phaseId : a.phase).trim().toLowerCase()}::'
@@ -64,7 +65,9 @@ class _PhaseSplitSheetState extends State<_PhaseSplitSheet> {
   void initState() {
     super.initState();
     _rows = List<PhaseAllocation>.from(widget.initialAllocations);
-    if (widget.phases.isNotEmpty) _expanded.add(widget.phases.first.id);
+    // Auto-expand the first phase that actually has activities.
+    final firstNonEmpty = widget.phases.where((p) => p.activities.isNotEmpty).firstOrNull;
+    if (firstNonEmpty != null) _expanded.add(firstNonEmpty.id);
     if (_rows.isNotEmpty) _tab = 1;
   }
 
@@ -74,12 +77,12 @@ class _PhaseSplitSheetState extends State<_PhaseSplitSheet> {
     super.dispose();
   }
 
-  void _add(PhaseAllocation item, [double? pct]) {
+  void _add(PhaseAllocation item) {
     final used = _rows.map(_key).toSet();
     if (used.contains(_key(item))) return;
-    final defPct = pct ?? (_remainingPct > 0 ? _remainingPct : 10.0);
+    // Start at 0% so users can pick multiple items first, then tap 30/30/40 or Equal split.
     setState(() {
-      _rows.add(item.copyWith(percentage: round2(defPct.clamp(0.0, 100.0))));
+      _rows.add(item.copyWith(percentage: 0.0));
     });
   }
 
@@ -92,12 +95,11 @@ class _PhaseSplitSheetState extends State<_PhaseSplitSheet> {
         for (var i = 0; i < _rows.length; i++)
           if (i == _rows.length - 1)
             _rows[i].copyWith(percentage: round2((100.0 - running).clamp(0.0, 100.0)))
-          else ...[
+          else
             () {
               running = round2(running + base);
               return _rows[i].copyWith(percentage: base);
             }(),
-          ],
       ];
     });
   }
@@ -121,7 +123,8 @@ class _PhaseSplitSheetState extends State<_PhaseSplitSheet> {
         ? widget.phases
         : widget.phases.where((ph) {
             if (ph.phaseName.toLowerCase().contains(q)) return true;
-            return ph.activities.any((a) => a.name.toLowerCase().contains(q));
+            return _includeActivities &&
+                ph.activities.any((a) => a.name.toLowerCase().contains(q));
           }).toList();
 
     final pctColor = _isValid
@@ -131,7 +134,7 @@ class _PhaseSplitSheetState extends State<_PhaseSplitSheet> {
             : bt.accentInk;
 
     return FractionallySizedBox(
-      heightFactor: 0.88,
+      heightFactor: 0.9,
       child: Padding(
         padding: EdgeInsets.only(
           left: 16,
@@ -154,14 +157,14 @@ class _PhaseSplitSheetState extends State<_PhaseSplitSheet> {
                 ),
               ),
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 12),
             Text('SPLIT ACROSS PHASES & ACTIVITIES', style: BtText.mono(context)),
             const SizedBox(height: 4),
             Text(
-              'Pick phases or activities and assign percentages totaling 100%.',
+              'Pick phases or activities, then tap 10%–100% until total reaches 100%.',
               style: BtText.caption(context),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
             Row(
               children: [
                 Expanded(
@@ -183,7 +186,7 @@ class _PhaseSplitSheetState extends State<_PhaseSplitSheet> {
                 ),
               ],
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
@@ -220,17 +223,39 @@ class _PhaseSplitSheetState extends State<_PhaseSplitSheet> {
                 ],
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
             Expanded(
               child: _tab == 0
                   ? Column(
                       children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: ChoiceChip(
+                                label: const Text('Phases & Activities'),
+                                selected: _includeActivities,
+                                onSelected: (_) => setState(() => _includeActivities = true),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: ChoiceChip(
+                                label: const Text('Phases only'),
+                                selected: !_includeActivities,
+                                onSelected: (_) => setState(() => _includeActivities = false),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
                         TextField(
                           controller: _searchCtrl,
                           onChanged: (_) => setState(() {}),
-                          decoration: const InputDecoration(
-                            prefixIcon: Icon(Icons.search_rounded, size: 18),
-                            hintText: 'Search phases or activities…',
+                          decoration: InputDecoration(
+                            prefixIcon: const Icon(Icons.search_rounded, size: 18),
+                            hintText: _includeActivities
+                                ? 'Search phases or activities…'
+                                : 'Search phases…',
                           ),
                         ),
                         const SizedBox(height: 10),
@@ -245,7 +270,8 @@ class _PhaseSplitSheetState extends State<_PhaseSplitSheet> {
                                 percentage: 0,
                               );
                               final phaseUsed = used.contains(_key(phaseItem));
-                              final isOpen = q.isNotEmpty || _expanded.contains(ph.id);
+                              final hasActs = _includeActivities && ph.activities.isNotEmpty;
+                              final isOpen = hasActs && (q.isNotEmpty || _expanded.contains(ph.id));
                               final acts = q.isEmpty
                                   ? ph.activities
                                   : ph.activities
@@ -265,20 +291,45 @@ class _PhaseSplitSheetState extends State<_PhaseSplitSheet> {
                                     ListTile(
                                       dense: true,
                                       contentPadding: const EdgeInsets.symmetric(horizontal: 10),
-                                      leading: IconButton(
-                                        icon: Icon(
-                                          isOpen ? Icons.expand_less_rounded : Icons.expand_more_rounded,
-                                          size: 20,
-                                        ),
-                                        onPressed: () => setState(() {
-                                          if (isOpen) {
-                                            _expanded.remove(ph.id);
-                                          } else {
-                                            _expanded.add(ph.id);
-                                          }
-                                        }),
+                                      onTap: hasActs
+                                          ? () => setState(() {
+                                                if (isOpen) {
+                                                  _expanded.remove(ph.id);
+                                                } else {
+                                                  _expanded.add(ph.id);
+                                                }
+                                              })
+                                          : null,
+                                      leading: _includeActivities
+                                          ? Icon(
+                                              hasActs
+                                                  ? (isOpen ? Icons.expand_less_rounded : Icons.expand_more_rounded)
+                                                  : Icons.layers_outlined,
+                                              size: 20,
+                                              color: hasActs ? Bt.ink2 : Bt.ink3,
+                                            )
+                                          : null,
+                                      title: Row(
+                                        children: [
+                                          Expanded(
+                                            child: Text(
+                                              ph.phaseName,
+                                              style: BtText.subhead(context, weight: FontWeight.w600, color: Bt.ink),
+                                            ),
+                                          ),
+                                          if (_includeActivities) ...[
+                                            const SizedBox(width: 6),
+                                            Container(
+                                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                              decoration: BoxDecoration(
+                                                color: Bt.fill,
+                                                borderRadius: BorderRadius.circular(999),
+                                              ),
+                                              child: Text('${ph.activities.length}', style: BtText.caption(context)),
+                                            ),
+                                          ],
+                                        ],
                                       ),
-                                      title: Text(ph.phaseName, style: BtText.subhead(context, weight: FontWeight.w600, color: Bt.ink)),
                                       trailing: phaseUsed
                                           ? const BtBadge(label: 'Added', tone: BtTone.green, dot: false)
                                           : IconButton(
@@ -394,6 +445,15 @@ class _PhaseSplitSheetState extends State<_PhaseSplitSheet> {
                                                   ],
                                                 ),
                                               ),
+                                              SizedBox(
+                                                width: 70,
+                                                child: _PctField(
+                                                  value: row.percentage,
+                                                  onChanged: (val) => setState(() {
+                                                    _rows[idx] = _rows[idx].copyWith(percentage: val);
+                                                  }),
+                                                ),
+                                              ),
                                               IconButton(
                                                 icon: const Icon(Icons.delete_outline_rounded, color: Bt.red, size: 20),
                                                 onPressed: () => setState(() => _rows.removeAt(idx)),
@@ -448,6 +508,74 @@ class _PhaseSplitSheetState extends State<_PhaseSplitSheet> {
           ],
         ),
       ),
+    );
+  }
+}
+
+
+class _PctField extends StatefulWidget {
+  const _PctField({required this.value, required this.onChanged});
+  final double value;
+  final ValueChanged<double> onChanged;
+  @override
+  State<_PctField> createState() => _PctFieldState();
+}
+
+class _PctFieldState extends State<_PctField> {
+  late final TextEditingController _ctrl;
+  final FocusNode _focus = FocusNode();
+
+  String _fmt(double v) => v == 0
+      ? ''
+      : v.toStringAsFixed(v == v.roundToDouble() ? 0 : 1);
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = TextEditingController(text: _fmt(widget.value));
+  }
+
+  @override
+  void didUpdateWidget(covariant _PctField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_focus.hasFocus) {
+      final cur = double.tryParse(_ctrl.text) ?? 0.0;
+      if ((cur - widget.value).abs() > 0.001) {
+        _ctrl.text = _fmt(widget.value);
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return TextField(
+      controller: _ctrl,
+      focusNode: _focus,
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      textAlign: TextAlign.right,
+      decoration: const InputDecoration(
+        isDense: true,
+        hintText: '0',
+        suffixText: '%',
+        contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+      ),
+      onChanged: (v) {
+        if (v.trim().isEmpty) {
+          widget.onChanged(0.0);
+          return;
+        }
+        final parsed = double.tryParse(v);
+        if (parsed != null) {
+          widget.onChanged(parsed.clamp(0.0, 100.0));
+        }
+      },
     );
   }
 }
