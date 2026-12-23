@@ -2988,11 +2988,51 @@ class _ReportsViewState extends State<_ReportsView> {
       statusText = 'Not paid';
       statusColor = Bt.red;
     }
+    final hasAllocs = e.phaseAllocations.isNotEmpty;
+    final hasPhaseFilter = _selectedProjectId != 'all' && _selectedPhaseId != null && _selectedPhaseId!.isNotEmpty && _selectedPhaseId != 'Select Phase';
+    final hasActFilter = _selectedProjectId != 'all' && _selectedActivityName != null && _selectedActivityName != 'Select Activity';
+    double displayAmount = e.amount;
+    String? splitBadge;
+    if (hasAllocs) {
+      if (hasPhaseFilter || hasActFilter) {
+        final proj = context.read<ProjectProvider>().projects.where((p) => p.id == _selectedProjectId).firstOrNull;
+        final sharePhaseName = hasPhaseFilter
+            ? proj?.selectedPhases?.where((ph) => ph.id == _selectedPhaseId).firstOrNull?.phaseName
+            : null;
+        final shareActIds = hasActFilter
+            ? (hasPhaseFilter
+                    ? (proj?.selectedPhases?.where((ph) => ph.id == _selectedPhaseId).firstOrNull?.activities ?? const [])
+                    : (proj?.selectedPhases?.expand((ph) => ph.activities) ?? const []))
+                .where((a) => a.name.trim().toLowerCase() == _selectedActivityName!.trim().toLowerCase() && a.id.isNotEmpty)
+                .map((a) => a.id.trim().toLowerCase())
+                .toSet()
+            : const <String>{};
+        final share = matchingAllocationShare(
+          e,
+          phaseId: _selectedPhaseId,
+          phaseName: sharePhaseName,
+          activityName: _selectedActivityName,
+          activityIds: shareActIds,
+        );
+        if (share != null && share.matched > 0) {
+          displayAmount = share.amount;
+          final pctStr = share.percentage.toStringAsFixed(share.percentage == share.percentage.roundToDouble() ? 0 : 1);
+          splitBadge = '$pctStr% of ${formatInr(e.amount)}';
+        }
+      }
+      if (splitBadge == null) {
+        final cnt = e.phaseAllocations.length;
+        final hasActs = e.phaseAllocations.any((a) => a.activityId.isNotEmpty || a.activity.isNotEmpty);
+        splitBadge = 'Split · $cnt ${hasActs ? (cnt == 1 ? 'activity' : 'activities') : (cnt == 1 ? 'phase' : 'phases')}';
+      }
+    }
     final where = [e.phase, e.activity, e.floor].where((v) => v != null && v.trim().isNotEmpty).take(1).join();
     // With one project selected the name is redundant, so show where the work happened instead.
-    final sub = _selectedProjectId == 'all'
-        ? [projectName, if (where.isNotEmpty) where].join(' · ')
-        : (where.isNotEmpty ? where : projectName);
+    final sub = [
+      if (_selectedProjectId == 'all') projectName,
+      if (splitBadge != null) splitBadge else if (where.isNotEmpty) where,
+      if (_selectedProjectId != 'all' && splitBadge == null && where.isEmpty) projectName,
+    ].join(' · ');
     return BtRow(
       leading: BtTypeTile(type: e.type.name),
       title: e.description.isEmpty ? _sentence(e.type.name) : e.description,
@@ -3003,7 +3043,7 @@ class _ReportsViewState extends State<_ReportsView> {
         crossAxisAlignment: CrossAxisAlignment.end,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(formatInr(e.amount), style: BtText.num(BtText.body(context, weight: FontWeight.w600))),
+          Text(formatInr(displayAmount), style: BtText.num(BtText.body(context, weight: FontWeight.w600))),
           const SizedBox(height: 2),
           Text(statusText, style: BtText.caption(context, color: statusColor, weight: FontWeight.w500)),
         ],
@@ -3520,6 +3560,51 @@ class _ReportsViewState extends State<_ReportsView> {
               if (entry.unit != null && entry.unit!.isNotEmpty) ('Unit', entry.unit!),
             ]),
           ),
+          if (entry.phaseAllocations.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            BtCard(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('SPLIT ALLOCATION (${entry.phaseAllocations.length})', style: BtText.mono(sheetCtx)),
+                  const SizedBox(height: 8),
+                  for (var i = 0; i < entry.phaseAllocations.length; i++) ...[
+                    if (i > 0) const Divider(height: 12, color: Bt.line),
+                    Builder(builder: (_) {
+                      final al = entry.phaseAllocations[i];
+                      final shareAmt = al.amount > 0 ? al.amount : (entry.amount * al.percentage) / 100.0;
+                      final pctStr = al.percentage.toStringAsFixed(al.percentage == al.percentage.roundToDouble() ? 0 : 1);
+                      return Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  al.activity.isNotEmpty ? al.activity : (al.phase.isNotEmpty ? al.phase : 'Whole phase'),
+                                  style: BtText.subhead(sheetCtx, weight: FontWeight.w600, color: Bt.ink),
+                                ),
+                                if (al.activity.isNotEmpty && al.phase.isNotEmpty)
+                                  Text(al.phase, style: BtText.caption(sheetCtx)),
+                              ],
+                            ),
+                          ),
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              Text(_formatIndianCurrency(shareAmt), style: BtText.num(BtText.subhead(sheetCtx, weight: FontWeight.w700, color: Bt.ink))),
+                              Text('$pctStr%', style: BtText.caption(sheetCtx, color: sheetCtx.bt.accentInk, weight: FontWeight.w600)),
+                            ],
+                          ),
+                        ],
+                      );
+                    }),
+                  ],
+                ],
+              ),
+            ),
+          ],
           BtReveal(
             index: 2,
             child: _PaymentHistorySection(
