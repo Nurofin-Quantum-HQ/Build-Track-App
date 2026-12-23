@@ -52,6 +52,58 @@ extension EntryTypeX on EntryType {
 
 DateTime? _parseLocal(String? s) => parseFlexibleDate(s);
 
+class PhaseAllocation {
+  const PhaseAllocation({
+    this.phaseId = '',
+    this.phase = '',
+    this.activityId = '',
+    this.activity = '',
+    required this.percentage,
+    this.amount = 0.0,
+  });
+  final String phaseId;
+  final String phase;
+  final String activityId;
+  final String activity;
+  final double percentage;
+  final double amount;
+
+  PhaseAllocation copyWith({
+    String? phaseId,
+    String? phase,
+    String? activityId,
+    String? activity,
+    double? percentage,
+    double? amount,
+  }) =>
+      PhaseAllocation(
+        phaseId: phaseId ?? this.phaseId,
+        phase: phase ?? this.phase,
+        activityId: activityId ?? this.activityId,
+        activity: activity ?? this.activity,
+        percentage: percentage ?? this.percentage,
+        amount: amount ?? this.amount,
+      );
+
+  Map<String, dynamic> toJson() => {
+    'phaseId': phaseId,
+    'phase': phase,
+    'activityId': activityId,
+    'activity': activity,
+    'percentage': percentage,
+    'amount': amount,
+  };
+
+  factory PhaseAllocation.fromJson(Map<String, dynamic> j) => PhaseAllocation(
+    phaseId: (j['phaseId'] ?? '').toString(),
+    phase: (j['phase'] ?? '').toString(),
+    activityId: (j['activityId'] ?? '').toString(),
+    activity: (j['activity'] ?? '').toString(),
+    percentage: (j['percentage'] as num?)?.toDouble() ?? 0.0,
+    amount: (j['amount'] as num?)?.toDouble() ?? 0.0,
+  );
+}
+
 class EntryModel {
   EntryModel({
     required this.id,
@@ -69,6 +121,7 @@ class EntryModel {
     this.phaseId,
     this.activity,
     this.activityId,
+    this.phaseAllocations = const [],
     this.unit,
     this.createdBy,
     this.approvalStatus = 'Pending',
@@ -103,6 +156,7 @@ class EntryModel {
   final String? phaseId;
   final String? activity;
   final String? activityId;
+  final List<PhaseAllocation> phaseAllocations;
   final String? unit;
   final String? createdBy;
   final String approvalStatus;
@@ -123,6 +177,42 @@ class EntryModel {
   final Map<String, dynamic>? rawJson;
   double get remainingAmount =>
       (amount - paidAmount).clamp(0.0, double.infinity);
+  EntryModel copyWithAmount({double? amount, double? paidAmount}) => EntryModel(
+    id: id,
+    projectId: projectId,
+    type: type,
+    amount: amount ?? this.amount,
+    date: date,
+    createdAt: createdAt,
+    description: description,
+    brand: brand,
+    quantity: quantity,
+    ratePerUnit: ratePerUnit,
+    floor: floor,
+    phase: phase,
+    phaseId: phaseId,
+    activity: activity,
+    activityId: activityId,
+    phaseAllocations: phaseAllocations,
+    unit: unit,
+    createdBy: createdBy,
+    approvalStatus: approvalStatus,
+    paymentStatus: paymentStatus,
+    approvedBy: approvedBy,
+    approvedAt: approvedAt,
+    paymentDate: paymentDate,
+    paymentMode: paymentMode,
+    rejectionReason: rejectionReason,
+    paidAmount: paidAmount ?? this.paidAmount,
+    paymentHistory: paymentHistory,
+    category: category,
+    supplier: supplier,
+    contractor: contractor,
+    workerName: workerName,
+    notes: notes,
+    remarks: remarks,
+    rawJson: rawJson,
+  );
   Map<String, dynamic> toJson() => {
     'id': id,
     'projectId': projectId,
@@ -138,6 +228,8 @@ class EntryModel {
     'phaseId': phaseId,
     'activity': activity,
     'activityId': activityId,
+    if (phaseAllocations.isNotEmpty)
+      'phaseAllocations': phaseAllocations.map((a) => a.toJson()).toList(),
     'unit': unit,
     'createdBy': createdBy,
     'approvalStatus': approvalStatus,
@@ -234,6 +326,12 @@ class EntryModel {
       phaseId: j['phaseId']?.toString(),
       activity: j['activity']?.toString(),
       activityId: j['activityId']?.toString(),
+      phaseAllocations: j['phaseAllocations'] is List
+          ? (j['phaseAllocations'] as List)
+              .whereType<Map>()
+              .map((m) => PhaseAllocation.fromJson(Map<String, dynamic>.from(m)))
+              .toList()
+          : const [],
       unit: j['unit']?.toString(),
       createdBy: createdBy,
       approvalStatus: j['approvalStatus']?.toString() ?? 'Pending',

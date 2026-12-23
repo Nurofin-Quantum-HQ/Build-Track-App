@@ -1,6 +1,8 @@
 import 'package:buildtrack_mobile/controller/project_provider.dart';
 import 'package:buildtrack_mobile/models/construction_models.dart';
 import 'package:buildtrack_mobile/models/project_model.dart';
+import 'package:buildtrack_mobile/common/widgets/phase_split_sheet.dart';
+import 'package:buildtrack_mobile/common/utils/phase_allocation_helper.dart';
 import 'package:buildtrack_mobile/models/phase_model.dart';
 import 'package:flutter/material.dart';
 import 'package:buildtrack_mobile/design/design.dart';
@@ -560,9 +562,15 @@ class ExecutionContextCard extends StatelessWidget {
     this.phaseError,
     this.activityError,
     this.showHeader = true,
+    this.phaseAllocations = const [],
+    this.totalAmount = 0,
+    this.onSplitChanged,
   });
   /// Hide the card's own title when the screen already asks "Where is this work happening?".
   final bool showHeader;
+  final List<PhaseAllocation> phaseAllocations;
+  final double totalAmount;
+  final ValueChanged<List<PhaseAllocation>>? onSplitChanged;
   final String? selectedProjectId;
   final String? selectedFloor;
   final dynamic selectedPhase;
@@ -770,6 +778,70 @@ class ExecutionContextCard extends StatelessWidget {
                 error: activityError,
               ),
               if (activityError != null) EntryErrorText(activityError!),
+              if (onSplitChanged != null && (selProject?.selectedPhases?.isNotEmpty ?? false)) ...[
+                const SizedBox(height: 12),
+                if (phaseAllocations.isNotEmpty) ...[
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final al in distributeAllocations(phaseAllocations, totalAmount))
+                        BtBadge(
+                          label: '${al.activity.isNotEmpty ? al.activity : al.phase} · ${al.percentage.toStringAsFixed(al.percentage == al.percentage.roundToDouble() ? 0 : 1)}%',
+                          tone: BtTone.brand,
+                          dot: false,
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      BtButton(
+                        label: 'Edit split',
+                        small: true,
+                        expand: false,
+                        variant: BtButtonVariant.secondary,
+                        onPressed: () async {
+                          final res = await showPhaseSplitSheet(
+                            ctx,
+                            phases: selProject!.selectedPhases ?? const [],
+                            initialAllocations: phaseAllocations,
+                            totalAmount: totalAmount,
+                          );
+                          if (res != null) onSplitChanged!(res);
+                        },
+                      ),
+                      const SizedBox(width: 8),
+                      BtButton(
+                        label: 'Clear',
+                        small: true,
+                        expand: false,
+                        variant: BtButtonVariant.quiet,
+                        onPressed: () => onSplitChanged!(const []),
+                      ),
+                    ],
+                  ),
+                ] else
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: BtButton(
+                      label: 'Split across phases (%)',
+                      icon: Icons.pie_chart_outline_rounded,
+                      small: true,
+                      expand: false,
+                      variant: BtButtonVariant.secondary,
+                      onPressed: () async {
+                        final res = await showPhaseSplitSheet(
+                          ctx,
+                          phases: selProject!.selectedPhases ?? const [],
+                          initialAllocations: phaseAllocations,
+                          totalAmount: totalAmount,
+                        );
+                        if (res != null) onSplitChanged!(res);
+                      },
+                    ),
+                  ),
+              ],
             ],
           ),
         );

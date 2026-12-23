@@ -1,0 +1,453 @@
+import 'package:buildtrack_mobile/common/utils/currency_formatter.dart';
+import 'package:buildtrack_mobile/common/utils/phase_allocation_helper.dart';
+import 'package:buildtrack_mobile/design/design.dart';
+import 'package:buildtrack_mobile/models/project_model.dart';
+import 'package:flutter/material.dart';
+
+const _kPctPresets = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
+
+Future<List<PhaseAllocation>?> showPhaseSplitSheet(
+  BuildContext context, {
+  required List<ProjectPhase> phases,
+  required List<PhaseAllocation> initialAllocations,
+  double totalAmount = 0,
+}) {
+  return showModalBottomSheet<List<PhaseAllocation>>(
+    context: context,
+    sheetAnimationStyle: btSheetStyleDefault(context),
+    isScrollControlled: true,
+    backgroundColor: Bt.ground,
+    barrierColor: Bt.scrim,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(Bt.rSheet)),
+    ),
+    builder: (_) => _PhaseSplitSheet(
+      phases: phases,
+      initialAllocations: initialAllocations,
+      totalAmount: totalAmount,
+    ),
+  );
+}
+
+class _PhaseSplitSheet extends StatefulWidget {
+  const _PhaseSplitSheet({
+    required this.phases,
+    required this.initialAllocations,
+    required this.totalAmount,
+  });
+  final List<ProjectPhase> phases;
+  final List<PhaseAllocation> initialAllocations;
+  final double totalAmount;
+
+  @override
+  State<_PhaseSplitSheet> createState() => _PhaseSplitSheetState();
+}
+
+class _PhaseSplitSheetState extends State<_PhaseSplitSheet> {
+  late List<PhaseAllocation> _rows;
+  final _searchCtrl = TextEditingController();
+  final Set<String> _expanded = {};
+  int _tab = 0; // 0 = Pick, 1 = Split
+
+  String _key(PhaseAllocation a) =>
+      '${(a.phaseId.isNotEmpty ? a.phaseId : a.phase).trim().toLowerCase()}::'
+      '${(a.activityId.isNotEmpty ? a.activityId : a.activity).trim().toLowerCase()}';
+
+  double get _totalPct => round2(_rows.fold(0.0, (s, r) => s + r.percentage));
+  double get _remainingPct => round2(100.0 - _totalPct);
+  bool get _isValid =>
+      _rows.isNotEmpty &&
+      (_totalPct - 100.0).abs() <= 0.01 &&
+      _rows.every((r) => r.percentage > 0);
+
+  @override
+  void initState() {
+    super.initState();
+    _rows = List<PhaseAllocation>.from(widget.initialAllocations);
+    if (widget.phases.isNotEmpty) _expanded.add(widget.phases.first.id);
+    if (_rows.isNotEmpty) _tab = 1;
+  }
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  void _add(PhaseAllocation item, [double? pct]) {
+    final used = _rows.map(_key).toSet();
+    if (used.contains(_key(item))) return;
+    final defPct = pct ?? (_remainingPct > 0 ? _remainingPct : 10.0);
+    setState(() {
+      _rows.add(item.copyWith(percentage: round2(defPct.clamp(0.0, 100.0))));
+    });
+  }
+
+  void _equalSplit() {
+    if (_rows.isEmpty) return;
+    final base = ((100.0 / _rows.length) * 100).floor() / 100;
+    var running = 0.0;
+    setState(() {
+      _rows = [
+        for (var i = 0; i < _rows.length; i++)
+          if (i == _rows.length - 1)
+            _rows[i].copyWith(percentage: round2((100.0 - running).clamp(0.0, 100.0)))
+          else ...[
+            () {
+              running = round2(running + base);
+              return _rows[i].copyWith(percentage: base);
+            }(),
+          ],
+      ];
+    });
+  }
+
+  void _fillRemaining() {
+    if (_rows.isEmpty || _remainingPct <= 0) return;
+    setState(() {
+      final last = _rows.last;
+      _rows[_rows.length - 1] =
+          last.copyWith(percentage: round2(last.percentage + _remainingPct));
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bt = context.bt;
+    final used = _rows.map(_key).toSet();
+    final preview = distributeAllocations(_rows, widget.totalAmount);
+    final q = _searchCtrl.text.trim().toLowerCase();
+    final filteredPhases = q.isEmpty
+        ? widget.phases
+        : widget.phases.where((ph) {
+            if (ph.phaseName.toLowerCase().contains(q)) return true;
+            return ph.activities.any((a) => a.name.toLowerCase().contains(q));
+          }).toList();
+
+    final pctColor = _isValid
+        ? Bt.green
+        : _totalPct > 100
+            ? Bt.red
+            : bt.accentInk;
+
+    return FractionallySizedBox(
+      heightFactor: 0.88,
+      child: Padding(
+        padding: EdgeInsets.only(
+          left: 16,
+          right: 16,
+          top: 10,
+          bottom: MediaQuery.of(context).viewInsets.bottom +
+              MediaQuery.of(context).padding.bottom +
+              12,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                width: 38,
+                height: 5,
+                decoration: BoxDecoration(
+                  color: Bt.ink.withValues(alpha: .14),
+                  borderRadius: BorderRadius.circular(3),
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+            Text('SPLIT ACROSS PHASES & ACTIVITIES', style: BtText.mono(context)),
+            const SizedBox(height: 4),
+            Text(
+              'Pick phases or activities and assign percentages totaling 100%.',
+              style: BtText.caption(context),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: BtButton(
+                    label: '1. Pick (${_rows.length})',
+                    small: true,
+                    variant: _tab == 0 ? BtButtonVariant.primary : BtButtonVariant.secondary,
+                    onPressed: () => setState(() => _tab = 0),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: BtButton(
+                    label: '2. Split (${_totalPct.toStringAsFixed(_totalPct == _totalPct.roundToDouble() ? 0 : 1)}%)',
+                    small: true,
+                    variant: _tab == 1 ? BtButtonVariant.primary : BtButtonVariant.secondary,
+                    onPressed: () => setState(() => _tab = 1),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Bt.fill,
+                borderRadius: BorderRadius.circular(Bt.rTile),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Allocated: ${_totalPct.toStringAsFixed(_totalPct == _totalPct.roundToDouble() ? 0 : 1)}%',
+                          style: BtText.subhead(context, weight: FontWeight.w700, color: pctColor),
+                        ),
+                      ),
+                      Text(
+                        _remainingPct == 0
+                            ? 'Ready'
+                            : _remainingPct > 0
+                                ? '${_remainingPct.toStringAsFixed(_remainingPct == _remainingPct.roundToDouble() ? 0 : 1)}% left'
+                                : '${(-_remainingPct).toStringAsFixed(_remainingPct == _remainingPct.roundToDouble() ? 0 : 1)}% over',
+                        style: BtText.caption(context, color: _remainingPct < 0 ? Bt.red : Bt.ink2, weight: FontWeight.w600),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  BtProgress(
+                    value: (_totalPct / 100.0).clamp(0.0, 1.0),
+                    thin: true,
+                    color: _isValid ? Bt.greenBright : (_totalPct > 100 ? Bt.red : bt.accent),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            Expanded(
+              child: _tab == 0
+                  ? Column(
+                      children: [
+                        TextField(
+                          controller: _searchCtrl,
+                          onChanged: (_) => setState(() {}),
+                          decoration: const InputDecoration(
+                            prefixIcon: Icon(Icons.search_rounded, size: 18),
+                            hintText: 'Search phases or activities…',
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Expanded(
+                          child: ListView.builder(
+                            itemCount: filteredPhases.length,
+                            itemBuilder: (_, idx) {
+                              final ph = filteredPhases[idx];
+                              final phaseItem = PhaseAllocation(
+                                phaseId: ph.id,
+                                phase: ph.phaseName,
+                                percentage: 0,
+                              );
+                              final phaseUsed = used.contains(_key(phaseItem));
+                              final isOpen = q.isNotEmpty || _expanded.contains(ph.id);
+                              final acts = q.isEmpty
+                                  ? ph.activities
+                                  : ph.activities
+                                      .where((a) =>
+                                          ph.phaseName.toLowerCase().contains(q) ||
+                                          a.name.toLowerCase().contains(q))
+                                      .toList();
+                              return Container(
+                                margin: const EdgeInsets.only(bottom: 8),
+                                decoration: BoxDecoration(
+                                  color: Bt.card,
+                                  borderRadius: BorderRadius.circular(Bt.rTile),
+                                  border: Border.all(color: Bt.line),
+                                ),
+                                child: Column(
+                                  children: [
+                                    ListTile(
+                                      dense: true,
+                                      contentPadding: const EdgeInsets.symmetric(horizontal: 10),
+                                      leading: IconButton(
+                                        icon: Icon(
+                                          isOpen ? Icons.expand_less_rounded : Icons.expand_more_rounded,
+                                          size: 20,
+                                        ),
+                                        onPressed: () => setState(() {
+                                          if (isOpen) {
+                                            _expanded.remove(ph.id);
+                                          } else {
+                                            _expanded.add(ph.id);
+                                          }
+                                        }),
+                                      ),
+                                      title: Text(ph.phaseName, style: BtText.subhead(context, weight: FontWeight.w600, color: Bt.ink)),
+                                      trailing: phaseUsed
+                                          ? const BtBadge(label: 'Added', tone: BtTone.green, dot: false)
+                                          : IconButton(
+                                              icon: const Icon(Icons.add_circle_outline_rounded),
+                                              color: bt.accentInk,
+                                              onPressed: () => _add(phaseItem),
+                                            ),
+                                    ),
+                                    if (isOpen)
+                                      for (var ai = 0; ai < acts.length; ai++) ...[
+                                        const Divider(height: 1, color: Bt.line),
+                                        Builder(builder: (_) {
+                                          final act = acts[ai];
+                                          final actItem = PhaseAllocation(
+                                            phaseId: ph.id,
+                                            phase: ph.phaseName,
+                                            activityId: act.id,
+                                            activity: act.name,
+                                            percentage: 0,
+                                          );
+                                          final actUsed = used.contains(_key(actItem));
+                                          return ListTile(
+                                            dense: true,
+                                            contentPadding: const EdgeInsets.fromLTRB(34, 0, 10, 0),
+                                            title: Text('${ai + 1}. ${act.name}', style: BtText.body(context).copyWith(fontSize: 13.5)),
+                                            trailing: actUsed
+                                                ? const BtBadge(label: 'Added', tone: BtTone.green, dot: false)
+                                                : IconButton(
+                                                    icon: const Icon(Icons.add_rounded),
+                                                    color: Bt.ink,
+                                                    onPressed: () => _add(actItem),
+                                                  ),
+                                          );
+                                        }),
+                                      ],
+                                  ],
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                      ],
+                    )
+                  : Column(
+                      children: [
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 6,
+                          children: [
+                            BtButton(
+                              label: 'Equal split',
+                              small: true,
+                              expand: false,
+                              variant: BtButtonVariant.secondary,
+                              onPressed: _rows.isEmpty ? null : _equalSplit,
+                            ),
+                            BtButton(
+                              label: 'Fill remaining',
+                              small: true,
+                              expand: false,
+                              variant: BtButtonVariant.secondary,
+                              onPressed: _rows.isEmpty || _remainingPct <= 0 ? null : _fillRemaining,
+                            ),
+                            BtButton(
+                              label: 'Clear all',
+                              small: true,
+                              expand: false,
+                              variant: BtButtonVariant.quiet,
+                              onPressed: _rows.isEmpty ? null : () => setState(() => _rows.clear()),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        Expanded(
+                          child: _rows.isEmpty
+                              ? const Center(
+                                  child: BtEmpty(
+                                    icon: Icons.pie_chart_outline_rounded,
+                                    title: 'No phases selected yet',
+                                    message: 'Switch to Pick to add phases or activities.',
+                                  ),
+                                )
+                              : ListView.builder(
+                                  itemCount: preview.length,
+                                  itemBuilder: (_, idx) {
+                                    final row = preview[idx];
+                                    return Container(
+                                      margin: const EdgeInsets.only(bottom: 10),
+                                      padding: const EdgeInsets.all(12),
+                                      decoration: BoxDecoration(
+                                        color: Bt.card,
+                                        borderRadius: BorderRadius.circular(Bt.rTile),
+                                        border: Border.all(color: Bt.line),
+                                      ),
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Row(
+                                            children: [
+                                              Expanded(
+                                                child: Column(
+                                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                                  children: [
+                                                    Text(
+                                                      row.activity.isNotEmpty ? row.activity : row.phase,
+                                                      style: BtText.subhead(context, weight: FontWeight.w600, color: Bt.ink),
+                                                    ),
+                                                    Text(
+                                                      '${row.activity.isNotEmpty ? row.phase : 'Whole phase'}'
+                                                      '${widget.totalAmount > 0 ? ' · ${formatCurrency(row.amount)}' : ''}',
+                                                      style: BtText.caption(context),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                              IconButton(
+                                                icon: const Icon(Icons.delete_outline_rounded, color: Bt.red, size: 20),
+                                                onPressed: () => setState(() => _rows.removeAt(idx)),
+                                              ),
+                                            ],
+                                          ),
+                                          const SizedBox(height: 8),
+                                          Wrap(
+                                            spacing: 6,
+                                            runSpacing: 6,
+                                            children: [
+                                              for (final pct in _kPctPresets)
+                                                ChoiceChip(
+                                                  label: Text('$pct%'),
+                                                  selected: (row.percentage - pct).abs() < 0.01,
+                                                  onSelected: (_) => setState(() {
+                                                    _rows[idx] = _rows[idx].copyWith(percentage: pct.toDouble());
+                                                  }),
+                                                ),
+                                            ],
+                                          ),
+                                        ],
+                                      ),
+                                    );
+                                  },
+                                ),
+                        ),
+                      ],
+                    ),
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                BtButton(
+                  label: 'Clear split',
+                  small: true,
+                  expand: false,
+                  variant: BtButtonVariant.quiet,
+                  onPressed: () => Navigator.pop(context, const <PhaseAllocation>[]),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: BtButton(
+                    label: 'Apply split (${_totalPct.toStringAsFixed(_totalPct == _totalPct.roundToDouble() ? 0 : 1)}%)',
+                    onPressed: _isValid
+                        ? () => Navigator.pop(context, distributeAllocations(_rows, widget.totalAmount))
+                        : null,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
