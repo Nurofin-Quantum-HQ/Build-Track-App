@@ -944,13 +944,19 @@ class _EditProjectScreenState extends State<EditProjectScreen> {
         projectType: buildingTypeStr,
         expectedEndDate: _expectedEndDate,
         projectStatus: _projectStatus,
-        budgetMaterial: bMat > 0 ? bMat : null,
-        budgetLabour: bLab > 0 ? bLab : null,
-        budgetEquipment: bEq > 0 ? bEq : null,
-        budgetMisc: bMisc > 0 ? bMisc : null,
+        budgetMaterial: bMat,
+        budgetLabour: bLab,
+        budgetEquipment: bEq,
+        budgetMisc: bMisc,
         totalBudget: budgetTotal > 0
             ? budgetTotal
-            : _currentProject.totalBudget,
+            : ((_currentProject.budgetMaterial ?? 0) +
+                        (_currentProject.budgetLabour ?? 0) +
+                        (_currentProject.budgetEquipment ?? 0) +
+                        (_currentProject.budgetMisc ?? 0) ==
+                    0
+                ? _currentProject.totalBudget
+                : 0),
         room1BHK: _room1BHKCount > 0 ? _room1BHKCount : null,
         room2BHK: _room2BHKCount > 0 ? _room2BHKCount : null,
         room3BHK: _room3BHKCount > 0 ? _room3BHKCount : null,

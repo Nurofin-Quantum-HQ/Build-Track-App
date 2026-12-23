@@ -1273,8 +1273,9 @@ class ProjectProvider extends ChangeNotifier {
   }
   Future<bool> _persistSelectedPhases(
     String projectId,
-    List<ProjectPhase> phases,
-  ) async {
+    List<ProjectPhase> phases, {
+    Map<String, dynamic>? extraPayload,
+  }) async {
     final projectIndex = _projects.indexWhere((p) => p.id == projectId);
     if (projectIndex == -1) return false;
     final project = _projects[projectIndex];
@@ -1302,6 +1303,7 @@ class ProjectProvider extends ChangeNotifier {
           'selectedPhases': phases.map((ph) => ph.toJson()).toList(),
           'completedActivityKeys': completedKeys,
           'progress': double.parse(progress.toStringAsFixed(4)),
+          if (extraPayload != null) ...extraPayload,
         },
       );
       if (response.statusCode == 200 || response.statusCode == 204) {
@@ -1405,6 +1407,67 @@ class ProjectProvider extends ChangeNotifier {
     if (pIdx == -1) return false;
     phases[pIdx] = phases[pIdx].copyWith(phaseName: trimmed, isCustom: true);
     return _persistSelectedPhases(projectId, phases);
+  }
+
+  Future<bool> updatePhaseFull(
+    String projectId,
+    String phaseId, {
+    required String name,
+    required List<ProjectActivity> activities,
+    bool syncProjectBudget = false,
+  }) async {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) {
+      _lastSaveError = 'Enter a phase name.';
+      return false;
+    }
+    final projectIndex = _projects.indexWhere((p) => p.id == projectId);
+    if (projectIndex == -1) return false;
+    final project = _projects[projectIndex];
+    final phases = List<ProjectPhase>.from(project.selectedPhases ?? []);
+    final dup = phases.any(
+      (ph) => ph.id != phaseId && ph.phaseName.trim().toLowerCase() == trimmed.toLowerCase(),
+    );
+    if (dup) {
+      _lastSaveError = 'A phase with this name already exists.';
+      return false;
+    }
+    final pIdx = phases.indexWhere((ph) => ph.id == phaseId);
+    if (pIdx == -1) return false;
+    final renamed = trimmed != phases[pIdx].phaseName.trim();
+    phases[pIdx] = phases[pIdx].copyWith(
+      phaseName: trimmed,
+      isCustom: renamed ? true : phases[pIdx].isCustom,
+      activities: activities,
+    );
+    Map<String, dynamic>? extra;
+    if (syncProjectBudget) {
+      double mat = 0, lab = 0, equ = 0;
+      for (final ph in phases) {
+        for (final a in ph.activities) {
+          mat += a.budgetMaterial ?? 0;
+          lab += a.budgetLabour ?? 0;
+          equ += a.budgetEquipment ?? 0;
+        }
+      }
+      final misc = project.budgetMisc ?? 0;
+      extra = {
+        'budgetMaterial': mat,
+        'budgetLabour': lab,
+        'budgetEquipment': equ,
+        'budgetMisc': misc,
+        'totalBudget': mat + lab + equ + misc,
+      };
+    }
+    return _persistSelectedPhases(projectId, phases, extraPayload: extra);
+  }
+
+  Future<bool> deletePhase(String projectId, String phaseId) async {
+    final projectIndex = _projects.indexWhere((p) => p.id == projectId);
+    if (projectIndex == -1) return false;
+    final phases = List<ProjectPhase>.from(_projects[projectIndex].selectedPhases ?? []);
+    final nextPhases = phases.where((ph) => ph.id != phaseId).toList();
+    return _persistSelectedPhases(projectId, nextPhases);
   }
 
   Future<bool> updateActivityDetails(

@@ -1045,11 +1045,10 @@ class _TrackerPhaseCard extends StatelessWidget {
                                     small: true,
                                     expand: false,
                                     variant: BtButtonVariant.secondary,
-                                    onPressed: () => _showPhaseNameSheet(
+                                    onPressed: () => _showEditPhaseSheet(
                                       context,
-                                      projectId: project.id,
+                                      project: project,
                                       phase: phase,
-                                      isAddActivity: false,
                                     ),
                                   ),
                                 ],
@@ -3942,6 +3941,424 @@ Future<void> _showAddEntrySheet(
   );
 }
 
+
+Future<void> _showEditPhaseSheet(
+  BuildContext context, {
+  required ProjectModel project,
+  required ProjectPhase phase,
+}) async {
+  final result = await showModalBottomSheet<String>(
+    context: context,
+    sheetAnimationStyle: btSheetStyleDefault(context),
+    isScrollControlled: true,
+    backgroundColor: Bt.ground,
+    barrierColor: Bt.scrim,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(Bt.rSheet)),
+    ),
+    builder: (_) => _EditPhaseSheet(project: project, phase: phase),
+  );
+  if (!context.mounted || result == null) return;
+  btToast(context, result == 'deleted' ? 'Phase deleted' : 'Phase updated');
+}
+
+class _DraftPhaseAct {
+  _DraftPhaseAct({
+    required this.base,
+    required this.nameCtrl,
+    required this.matCtrl,
+    required this.labCtrl,
+    required this.equCtrl,
+    required this.completed,
+  });
+  final ProjectActivity base;
+  final TextEditingController nameCtrl;
+  final TextEditingController matCtrl;
+  final TextEditingController labCtrl;
+  final TextEditingController equCtrl;
+  bool completed;
+
+  void dispose() {
+    nameCtrl.dispose();
+    matCtrl.dispose();
+    labCtrl.dispose();
+    equCtrl.dispose();
+  }
+}
+
+class _EditPhaseSheet extends StatefulWidget {
+  const _EditPhaseSheet({required this.project, required this.phase});
+  final ProjectModel project;
+  final ProjectPhase phase;
+  @override
+  State<_EditPhaseSheet> createState() => _EditPhaseSheetState();
+}
+
+class _EditPhaseSheetState extends State<_EditPhaseSheet> {
+  late final TextEditingController _nameCtrl;
+  final _newActCtrl = TextEditingController();
+  late final List<_DraftPhaseAct> _acts;
+  late bool _syncProjectBudget;
+  String? _error;
+  bool _saving = false;
+
+  String _fmtBud(double? v) => (v == null || v == 0) ? '' : v.toStringAsFixed(v == v.roundToDouble() ? 0 : 2);
+
+  @override
+  void initState() {
+    super.initState();
+    _nameCtrl = TextEditingController(text: widget.phase.phaseName);
+    _syncProjectBudget = widget.project.totalBudget == 0;
+    _acts = [
+      for (final a in widget.phase.activities)
+        _DraftPhaseAct(
+          base: a,
+          nameCtrl: TextEditingController(text: a.name),
+          matCtrl: TextEditingController(text: _fmtBud(a.budgetMaterial)),
+          labCtrl: TextEditingController(text: _fmtBud(a.budgetLabour)),
+          equCtrl: TextEditingController(text: _fmtBud(a.budgetEquipment)),
+          completed: a.completed,
+        ),
+    ];
+    for (final d in _acts) {
+      for (final c in [d.matCtrl, d.labCtrl, d.equCtrl]) {
+        c.addListener(() {
+          if (mounted) setState(() {});
+        });
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _newActCtrl.dispose();
+    for (final d in _acts) {
+      d.dispose();
+    }
+    super.dispose();
+  }
+
+  double get _matSum => _acts.fold(0.0, (s, d) => s + (double.tryParse(d.matCtrl.text) ?? 0));
+  double get _labSum => _acts.fold(0.0, (s, d) => s + (double.tryParse(d.labCtrl.text) ?? 0));
+  double get _equSum => _acts.fold(0.0, (s, d) => s + (double.tryParse(d.equCtrl.text) ?? 0));
+  double get _phaseTotal => _matSum + _labSum + _equSum;
+
+  void _addDraftActivity() {
+    final trimmed = _newActCtrl.text.trim();
+    if (trimmed.isEmpty) return;
+    if (_acts.any((d) => d.nameCtrl.text.trim().toLowerCase() == trimmed.toLowerCase())) {
+      setState(() => _error = 'This phase already has an activity with this name.');
+      return;
+    }
+    final newBase = ProjectActivity(
+      id: '${widget.phase.id}::custom_act_${DateTime.now().millisecondsSinceEpoch}_${_acts.length}',
+      name: trimmed,
+      isCustom: true,
+      completed: false,
+      budgetMaterial: 0,
+      budgetLabour: 0,
+      budgetEquipment: 0,
+    );
+    final d = _DraftPhaseAct(
+      base: newBase,
+      nameCtrl: TextEditingController(text: trimmed),
+      matCtrl: TextEditingController(),
+      labCtrl: TextEditingController(),
+      equCtrl: TextEditingController(),
+      completed: false,
+    );
+    for (final c in [d.matCtrl, d.labCtrl, d.equCtrl]) {
+      c.addListener(() {
+        if (mounted) setState(() {});
+      });
+    }
+    setState(() {
+      _acts.add(d);
+      _newActCtrl.clear();
+      _error = null;
+    });
+  }
+
+  Future<void> _save() async {
+    final pName = _nameCtrl.text.trim();
+    if (pName.isEmpty) {
+      setState(() => _error = 'Enter a phase name.');
+      return;
+    }
+    final seen = <String>{};
+    final built = <ProjectActivity>[];
+    for (final d in _acts) {
+      final aName = d.nameCtrl.text.trim();
+      if (aName.isEmpty) {
+        setState(() => _error = 'Activity names cannot be empty.');
+        return;
+      }
+      if (!seen.add(aName.toLowerCase())) {
+        setState(() => _error = 'Duplicate activity name "$aName" inside this phase.');
+        return;
+      }
+      final renamed = aName != d.base.name.trim();
+      built.add(
+        d.base.copyWith(
+          name: aName,
+          isCustom: renamed ? true : d.base.isCustom,
+          completed: d.completed,
+          completedAt: d.completed ? (d.base.completedAt ?? DateTime.now()) : null,
+          clearCompletedAt: !d.completed,
+          budgetMaterial: double.tryParse(d.matCtrl.text) ?? 0.0,
+          budgetLabour: double.tryParse(d.labCtrl.text) ?? 0.0,
+          budgetEquipment: double.tryParse(d.equCtrl.text) ?? 0.0,
+        ),
+      );
+    }
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    final provider = context.read<ProjectProvider>();
+    final ok = await provider.updatePhaseFull(
+      widget.project.id,
+      widget.phase.id,
+      name: pName,
+      activities: built,
+      syncProjectBudget: _syncProjectBudget,
+    );
+    if (!mounted) return;
+    if (ok) {
+      Navigator.pop(context, 'saved');
+    } else {
+      setState(() {
+        _saving = false;
+        _error = provider.lastSaveError ?? 'Could not save phase.';
+      });
+    }
+  }
+
+  Future<void> _confirmDelete() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete phase?'),
+        content: Text(
+          'Delete "${_nameCtrl.text.trim().isEmpty ? widget.phase.phaseName : _nameCtrl.text.trim()}"'
+          '${_acts.isNotEmpty ? ' and its ${_acts.length} activities' : ''}? Linked entries stay in Reports.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: TextButton.styleFrom(foregroundColor: Bt.red),
+            child: const Text('Delete phase'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() => _saving = true);
+    final provider = context.read<ProjectProvider>();
+    final deleted = await provider.deletePhase(widget.project.id, widget.phase.id);
+    if (!mounted) return;
+    if (deleted) {
+      Navigator.pop(context, 'deleted');
+    } else {
+      setState(() {
+        _saving = false;
+        _error = provider.lastSaveError ?? 'Could not delete phase.';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final doneCount = _acts.where((d) => d.completed).length;
+    return FractionallySizedBox(
+      heightFactor: 0.9,
+      child: Padding(
+        padding: EdgeInsets.only(
+          left: 16,
+          right: 16,
+          top: 10,
+          bottom: MediaQuery.of(context).viewInsets.bottom + MediaQuery.of(context).padding.bottom + 12,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                width: 38,
+                height: 5,
+                decoration: BoxDecoration(
+                  color: Bt.ink.withValues(alpha: .14),
+                  borderRadius: BorderRadius.circular(3),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text('EDIT PHASE', style: BtText.mono(context)),
+            const SizedBox(height: 4),
+            Text('Rename phase, edit all activity budgets & status', style: BtText.caption(context)),
+            const SizedBox(height: 12),
+            BtField(
+              label: 'Phase name',
+              error: _error,
+              child: TextField(
+                controller: _nameCtrl,
+                decoration: const InputDecoration(hintText: 'Enter phase name'),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text('ACTIVITIES ($doneCount/${_acts.length})', style: BtText.mono(context, size: 11)),
+                if (_acts.isNotEmpty) ...[
+                  TextButton(
+                    onPressed: () => setState(() {
+                      for (final d in _acts) {
+                        d.completed = true;
+                      }
+                    }),
+                    child: const Text('All done'),
+                  ),
+                  TextButton(
+                    onPressed: () => setState(() {
+                      for (final d in _acts) {
+                        d.completed = false;
+                      }
+                    }),
+                    child: const Text('All pending'),
+                  ),
+                ],
+              ],
+            ),
+            Expanded(
+              child: ListView.builder(
+                itemCount: _acts.length,
+                itemBuilder: (_, idx) {
+                  final d = _acts[idx];
+                  final rowTotal = (double.tryParse(d.matCtrl.text) ?? 0) +
+                      (double.tryParse(d.labCtrl.text) ?? 0) +
+                      (double.tryParse(d.equCtrl.text) ?? 0);
+                  return Container(
+                    margin: const EdgeInsets.only(bottom: 8),
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: Bt.card,
+                      borderRadius: BorderRadius.circular(Bt.rTile),
+                      border: Border.all(color: Bt.line),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            Checkbox(
+                              value: d.completed,
+                              onChanged: (v) => setState(() => d.completed = v ?? false),
+                              visualDensity: VisualDensity.compact,
+                            ),
+                            Expanded(
+                              child: TextField(
+                                controller: d.nameCtrl,
+                                decoration: const InputDecoration(isDense: true, hintText: 'Activity name'),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Text(formatCurrency(rowTotal), style: BtText.caption(context, color: Bt.ink2, weight: FontWeight.w700)),
+                            IconButton(
+                              icon: const Icon(Icons.delete_outline_rounded, color: Bt.red, size: 20),
+                              onPressed: () => setState(() {
+                                final removed = _acts.removeAt(idx);
+                                removed.dispose();
+                              }),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Row(
+                          children: [
+                            for (final entry in [('Mat ₹', d.matCtrl), ('Lab ₹', d.labCtrl), ('Eq ₹', d.equCtrl)]) ...[
+                              if (entry.$1 != 'Mat ₹') const SizedBox(width: 6),
+                              Expanded(
+                                child: TextField(
+                                  controller: entry.$2,
+                                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                                  decoration: InputDecoration(
+                                    isDense: true,
+                                    labelText: entry.$1,
+                                    hintText: '0',
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _newActCtrl,
+                    decoration: const InputDecoration(isDense: true, hintText: 'Add new activity...'),
+                    onSubmitted: (_) => _addDraftActivity(),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                BtButton(label: 'Add', small: true, expand: false, variant: BtButtonVariant.secondary, onPressed: _addDraftActivity),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(color: Bt.fill, borderRadius: BorderRadius.circular(Bt.rTile)),
+              child: Row(
+                children: [
+                  Expanded(child: Text('Phase total', style: BtText.subhead(context, weight: FontWeight.w600))),
+                  Text(formatCurrency(_phaseTotal), style: BtText.num(BtText.subhead(context, weight: FontWeight.w700, color: Bt.ink))),
+                ],
+              ),
+            ),
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              value: _syncProjectBudget,
+              onChanged: (v) => setState(() => _syncProjectBudget = v ?? false),
+              title: Text('Update project total budget from all activities', style: BtText.caption(context, color: Bt.ink2)),
+            ),
+            Row(
+              children: [
+                BtButton(
+                  label: 'Delete',
+                  small: true,
+                  expand: false,
+                  variant: BtButtonVariant.quiet,
+                  onPressed: _saving ? null : _confirmDelete,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: BtButton(
+                    label: 'Save phase',
+                    loading: _saving,
+                    onPressed: _saving ? null : _save,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
 
 Future<void> _showPhaseNameSheet(
   BuildContext context, {
