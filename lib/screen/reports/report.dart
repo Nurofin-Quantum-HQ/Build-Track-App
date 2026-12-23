@@ -1440,25 +1440,47 @@ class _ReportsViewState extends State<_ReportsView> {
         if (_selectedFloor != null && _selectedFloor != 'Select Floor') {
           if (entry.floor != _selectedFloor) return false;
         }
+        final project = projectProvider.projects
+            .where((p) => p.id == _selectedProjectId)
+            .firstOrNull;
         if (_selectedPhaseId != null && _selectedPhaseId != 'Select Phase') {
-          final project = projectProvider.projects
-              .where((p) => p.id == _selectedProjectId)
-              .firstOrNull;
+          final targetId = _selectedPhaseId!.trim().toLowerCase();
           final phaseName = project?.selectedPhases
               ?.where((ph) => ph.id == _selectedPhaseId)
               .firstOrNull
-              ?.phaseName;
-          if (entry.phaseId != _selectedPhaseId &&
-              (phaseName == null || entry.phase != phaseName)) {
-            return false;
-          }
+              ?.phaseName
+              .trim()
+              .toLowerCase();
+          final entryPhaseId = (entry.phaseId ?? '').trim().toLowerCase();
+          final entryPhase = (entry.phase ?? '').trim().toLowerCase();
+          final phaseOk = entryPhaseId == targetId ||
+              (phaseName != null &&
+                  phaseName.isNotEmpty &&
+                  (entryPhase == phaseName || entryPhaseId == phaseName));
+          if (!phaseOk) return false;
         }
         if (_selectedActivityName != null &&
             _selectedActivityName != 'Select Activity') {
-          if (entry.activity != _selectedActivityName &&
-              entry.description != _selectedActivityName) {
-            return false;
-          }
+          final targetName = _selectedActivityName!.trim().toLowerCase();
+          final pool = (_selectedPhaseId != null && _selectedPhaseId != 'Select Phase')
+              ? (project?.selectedPhases
+                      ?.where((ph) => ph.id == _selectedPhaseId)
+                      .firstOrNull
+                      ?.activities ??
+                  const [])
+              : (project?.selectedPhases?.expand((ph) => ph.activities) ?? const []);
+          final matchingIds = pool
+              .where((a) => a.name.trim().toLowerCase() == targetName && a.id.isNotEmpty)
+              .map((a) => a.id.trim().toLowerCase())
+              .toSet();
+          final entryActId = (entry.activityId ?? '').trim().toLowerCase();
+          final entryAct = (entry.activity ?? '').trim().toLowerCase();
+          final entryDesc = entry.description.trim().toLowerCase();
+          final actOk = entryAct == targetName ||
+              entryDesc == targetName ||
+              (entryActId.isNotEmpty && matchingIds.contains(entryActId)) ||
+              (entryAct.isNotEmpty && matchingIds.contains(entryAct));
+          if (!actOk) return false;
         }
       }
       if (!scopeOnly && !_selectedTypes.contains(entry.type)) {
