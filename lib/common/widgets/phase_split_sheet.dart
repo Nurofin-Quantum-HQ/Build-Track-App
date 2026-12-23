@@ -48,7 +48,7 @@ class _PhaseSplitSheetState extends State<_PhaseSplitSheet> {
   final _searchCtrl = TextEditingController();
   final Set<String> _expanded = {};
   int _tab = 0; // 0 = Pick, 1 = Split
-  bool _includeActivities = true; // true = Phases & Activities, false = Phases only
+  bool _byActivity = false; // strictly separate: false = By Phase, true = By Activity
 
   String _key(PhaseAllocation a) =>
       '${(a.phaseId.isNotEmpty ? a.phaseId : a.phase).trim().toLowerCase()}::'
@@ -65,7 +65,7 @@ class _PhaseSplitSheetState extends State<_PhaseSplitSheet> {
   void initState() {
     super.initState();
     _rows = List<PhaseAllocation>.from(widget.initialAllocations);
-    // Auto-expand the first phase that actually has activities.
+    _byActivity = _rows.any((r) => r.activityId.isNotEmpty || r.activity.isNotEmpty);
     final firstNonEmpty = widget.phases.where((p) => p.activities.isNotEmpty).firstOrNull;
     if (firstNonEmpty != null) _expanded.add(firstNonEmpty.id);
     if (_rows.isNotEmpty) _tab = 1;
@@ -123,7 +123,7 @@ class _PhaseSplitSheetState extends State<_PhaseSplitSheet> {
         ? widget.phases
         : widget.phases.where((ph) {
             if (ph.phaseName.toLowerCase().contains(q)) return true;
-            return _includeActivities &&
+            return _byActivity &&
                 ph.activities.any((a) => a.name.toLowerCase().contains(q));
           }).toList();
 
@@ -158,7 +158,7 @@ class _PhaseSplitSheetState extends State<_PhaseSplitSheet> {
               ),
             ),
             const SizedBox(height: 12),
-            Text('SPLIT ACROSS PHASES & ACTIVITIES', style: BtText.mono(context)),
+            Text(_byActivity ? 'SPLIT BY ACTIVITY' : 'SPLIT BY PHASE', style: BtText.mono(context)),
             const SizedBox(height: 4),
             Text(
               'Pick phases or activities, then tap 10%–100% until total reaches 100%.',
@@ -232,17 +232,27 @@ class _PhaseSplitSheetState extends State<_PhaseSplitSheet> {
                           children: [
                             Expanded(
                               child: ChoiceChip(
-                                label: const Text('Phases & Activities'),
-                                selected: _includeActivities,
-                                onSelected: (_) => setState(() => _includeActivities = true),
+                                label: const Text('By Phase'),
+                                selected: !_byActivity,
+                                onSelected: (_) => setState(() {
+                                  if (_byActivity) {
+                                    _byActivity = false;
+                                    _rows.clear();
+                                  }
+                                }),
                               ),
                             ),
                             const SizedBox(width: 8),
                             Expanded(
                               child: ChoiceChip(
-                                label: const Text('Phases only'),
-                                selected: !_includeActivities,
-                                onSelected: (_) => setState(() => _includeActivities = false),
+                                label: const Text('By Activity'),
+                                selected: _byActivity,
+                                onSelected: (_) => setState(() {
+                                  if (!_byActivity) {
+                                    _byActivity = true;
+                                    _rows.clear();
+                                  }
+                                }),
                               ),
                             ),
                           ],
@@ -253,8 +263,8 @@ class _PhaseSplitSheetState extends State<_PhaseSplitSheet> {
                           onChanged: (_) => setState(() {}),
                           decoration: InputDecoration(
                             prefixIcon: const Icon(Icons.search_rounded, size: 18),
-                            hintText: _includeActivities
-                                ? 'Search phases or activities…'
+                            hintText: _byActivity
+                                ? 'Search activities…'
                                 : 'Search phases…',
                           ),
                         ),
@@ -270,7 +280,7 @@ class _PhaseSplitSheetState extends State<_PhaseSplitSheet> {
                                 percentage: 0,
                               );
                               final phaseUsed = used.contains(_key(phaseItem));
-                              final hasActs = _includeActivities && ph.activities.isNotEmpty;
+                              final hasActs = _byActivity && ph.activities.isNotEmpty;
                               final isOpen = hasActs && (q.isNotEmpty || _expanded.contains(ph.id));
                               final acts = q.isEmpty
                                   ? ph.activities
@@ -300,7 +310,7 @@ class _PhaseSplitSheetState extends State<_PhaseSplitSheet> {
                                                 }
                                               })
                                           : null,
-                                      leading: _includeActivities
+                                      leading: _byActivity
                                           ? Icon(
                                               hasActs
                                                   ? (isOpen ? Icons.expand_less_rounded : Icons.expand_more_rounded)
@@ -317,7 +327,7 @@ class _PhaseSplitSheetState extends State<_PhaseSplitSheet> {
                                               style: BtText.subhead(context, weight: FontWeight.w600, color: Bt.ink),
                                             ),
                                           ),
-                                          if (_includeActivities) ...[
+                                          if (_byActivity) ...[
                                             const SizedBox(width: 6),
                                             Container(
                                               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
@@ -330,13 +340,15 @@ class _PhaseSplitSheetState extends State<_PhaseSplitSheet> {
                                           ],
                                         ],
                                       ),
-                                      trailing: phaseUsed
-                                          ? const BtBadge(label: 'Added', tone: BtTone.green, dot: false)
-                                          : IconButton(
-                                              icon: const Icon(Icons.add_circle_outline_rounded),
-                                              color: bt.accentInk,
-                                              onPressed: () => _add(phaseItem),
-                                            ),
+                                      trailing: _byActivity
+                                          ? null
+                                          : (phaseUsed
+                                              ? const BtBadge(label: 'Added', tone: BtTone.green, dot: false)
+                                              : IconButton(
+                                                  icon: const Icon(Icons.add_circle_outline_rounded),
+                                                  color: bt.accentInk,
+                                                  onPressed: () => _add(phaseItem),
+                                                )),
                                     ),
                                     if (isOpen)
                                       for (var ai = 0; ai < acts.length; ai++) ...[
