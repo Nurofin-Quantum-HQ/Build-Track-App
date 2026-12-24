@@ -1755,6 +1755,56 @@ class _ReportsViewState extends State<_ReportsView> {
       }
     }
     final grandRemaining = (grandTotal - grandPaid).clamp(0.0, double.infinity);
+    double reportBudget = 0.0;
+    if (projForShare != null) {
+      final phList = projForShare.selectedPhases ?? const <ProjectPhase>[];
+      if (hasActShare) {
+        final target = _selectedActivityName!.trim().toLowerCase();
+        final pool = hasPhaseShare
+            ? (phList.where((ph) => ph.id == _selectedPhaseId).firstOrNull?.activities ?? const <ProjectActivity>[])
+            : phList.expand((ph) => ph.activities);
+        for (final a in pool) {
+          if (a.name.trim().toLowerCase() == target) {
+            reportBudget += quickCategoryTab == 'Materials'
+                ? (a.budgetMaterial ?? 0)
+                : quickCategoryTab == 'Labour'
+                    ? (a.budgetLabour ?? 0)
+                    : quickCategoryTab == 'Equipment'
+                        ? (a.budgetEquipment ?? 0)
+                        : ((a.budgetMaterial ?? 0) + (a.budgetLabour ?? 0) + (a.budgetEquipment ?? 0));
+          }
+        }
+      } else if (hasPhaseShare) {
+        final ph = phList.where((p) => p.id == _selectedPhaseId).firstOrNull;
+        for (final a in ph?.activities ?? const <ProjectActivity>[]) {
+          reportBudget += quickCategoryTab == 'Materials'
+              ? (a.budgetMaterial ?? 0)
+              : quickCategoryTab == 'Labour'
+                  ? (a.budgetLabour ?? 0)
+                  : quickCategoryTab == 'Equipment'
+                      ? (a.budgetEquipment ?? 0)
+                      : ((a.budgetMaterial ?? 0) + (a.budgetLabour ?? 0) + (a.budgetEquipment ?? 0));
+        }
+      } else {
+        reportBudget = quickCategoryTab == 'Materials'
+            ? (projForShare.budgetMaterial ?? 0)
+            : quickCategoryTab == 'Labour'
+                ? (projForShare.budgetLabour ?? 0)
+                : quickCategoryTab == 'Equipment'
+                    ? (projForShare.budgetEquipment ?? 0)
+                    : projForShare.totalBudget;
+      }
+    } else {
+      for (final p in projectProvider.projects) {
+        reportBudget += quickCategoryTab == 'Materials'
+            ? (p.budgetMaterial ?? 0)
+            : quickCategoryTab == 'Labour'
+                ? (p.budgetLabour ?? 0)
+                : quickCategoryTab == 'Equipment'
+                    ? (p.budgetEquipment ?? 0)
+                    : p.totalBudget;
+      }
+    }
     final totalCount = canFinance ? moneyRows.length : filtered.length;
     final totalPages = (totalCount / _rowsPerPage).ceil() == 0
         ? 1
@@ -2311,8 +2361,8 @@ class _ReportsViewState extends State<_ReportsView> {
           : _tour(
               _chartsKey,
               'Totals',
-              'Total billed, how much is paid and what is still to pay, for exactly the entries matching your project, period and filters.',
-              _SummaryStrip(total: grandTotal, paid: grandPaid, remaining: grandRemaining),
+              'Total budget, billed, paid and still to pay, for exactly the entries matching your project, period and filters.',
+              _SummaryStrip(budget: reportBudget, total: grandTotal, paid: grandPaid, remaining: grandRemaining),
             );
 
       return Scaffold(
@@ -3941,18 +3991,20 @@ class _ToolChip extends StatelessWidget {
 /// Slim 3-cell strip: Total billed · Paid · Remaining (or, for the finance
 /// table, In · Out · Net).
 class _SummaryStrip extends StatelessWidget {
-  const _SummaryStrip({required this.total, required this.paid, required this.remaining})
+  const _SummaryStrip({this.budget, required this.total, required this.paid, required this.remaining})
       : labels = const ('Total billed', 'Paid', 'Remaining'),
         net = false;
 
   /// In · Out · Net of the finance table's rows. Net is [moneyIn] − [moneyOut].
   const _SummaryStrip.money({required double moneyIn, required double moneyOut})
-      : total = moneyIn,
+      : budget = null,
+        total = moneyIn,
         paid = moneyOut,
         remaining = moneyIn - moneyOut,
         labels = const ('In', 'Out', 'Net'),
         net = true;
 
+  final double? budget;
   final double total;
   final double paid;
   final double remaining;
@@ -4001,6 +4053,10 @@ class _SummaryStrip extends StatelessWidget {
                   const SizedBox(width: 1),
                   cell(labels.$3, remaining, remaining >= 0 ? Bt.green : Bt.red, format: (x) => x > 0 ? '+${formatInr(x)}' : formatInr(x)),
                 ] else ...[
+                  if (budget != null) ...[
+                    cell('Budget', budget!, Bt.ink),
+                    const SizedBox(width: 1),
+                  ],
                   cell(labels.$1, total, Bt.ink),
                   const SizedBox(width: 1),
                   cell(labels.$2, paid, Bt.green),
