@@ -7,6 +7,7 @@ import 'package:buildtrack_mobile/models/construction_models.dart';
 import 'package:buildtrack_mobile/models/project_model.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:buildtrack_mobile/common/utils/phase_display_helper.dart';
 import 'package:buildtrack_mobile/common/utils/currency_formatter.dart';
 import 'package:buildtrack_mobile/common/utils/phase_allocation_helper.dart';
 import 'dart:convert';
@@ -205,7 +206,7 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
           ),
           if (hasNewTracker)
             Builder(builder: (context) {
-              final phaseMeta = _computePhaseDisplayMeta(selectedPhases);
+              final phaseMeta = computePhaseDisplayMeta(selectedPhases);
               Widget buildPhaseEntry(int i, {int? dragIdx}) {
                 final ph = selectedPhases[i];
                 final meta = phaseMeta[i];
@@ -743,96 +744,6 @@ class _ActivePhaseCard extends StatelessWidget {
     );
   }
 }
-String _stripRomanPrefix(String name) {
-  final re = RegExp(r'^(?:(?:VIII|VII|III|XII|XI|VI|IV|IX|II|V|X)|I)(?:[.)]\s*|\s*-\s+|\s+)(?=[A-Za-z])');
-  final cleaned = name.replaceFirst(re, '').trim();
-  return cleaned.isEmpty ? name : cleaned;
-}
-
-class _PhaseDisplayMeta {
-  const _PhaseDisplayMeta({
-    required this.number,
-    required this.label,
-    required this.isSubPhase,
-    required this.parentLabel,
-    required this.showGroupHeader,
-    required this.groupHeaderNum,
-    required this.groupHeaderLabel,
-    required this.runCount,
-  });
-  final String number;
-  final String label;
-  final bool isSubPhase;
-  final String parentLabel;
-  final bool showGroupHeader;
-  final String groupHeaderNum;
-  final String groupHeaderLabel;
-  final int runCount;
-}
-
-List<_PhaseDisplayMeta> _computePhaseDisplayMeta(List<ProjectPhase> phases) {
-  final splitRe = RegExp(r'\s+-\s+');
-  final parsed = [
-    for (final ph in phases)
-      () {
-        final cleaned = _stripRomanPrefix(ph.phaseName);
-        final m = splitRe.firstMatch(cleaned);
-        if (m != null && m.start > 0 && m.end < cleaned.length) {
-          final left = cleaned.substring(0, m.start).trim();
-          final right = cleaned.substring(m.end).trim();
-          if (left.isNotEmpty && right.isNotEmpty) {
-            return (cleaned: cleaned, groupKey: left.toLowerCase(), groupLabel: left, subLabel: right);
-          }
-        }
-        return (cleaned: cleaned, groupKey: null as String?, groupLabel: cleaned, subLabel: cleaned);
-      }(),
-  ];
-
-  final out = <_PhaseDisplayMeta>[];
-  var mainNum = 0;
-  var i = 0;
-  while (i < parsed.length) {
-    final cur = parsed[i];
-    mainNum++;
-    if (cur.groupKey != null) {
-      var j = i + 1;
-      while (j < parsed.length && parsed[j].groupKey == cur.groupKey) {
-        j++;
-      }
-      final runLen = j - i;
-      if (runLen >= 2) {
-        for (var k = 0; k < runLen; k++) {
-          final item = parsed[i + k];
-          out.add(_PhaseDisplayMeta(
-            number: '$mainNum.${k + 1}',
-            label: item.subLabel,
-            isSubPhase: true,
-            parentLabel: item.groupLabel,
-            showGroupHeader: k == 0,
-            groupHeaderNum: '$mainNum',
-            groupHeaderLabel: item.groupLabel,
-            runCount: runLen,
-          ));
-        }
-        i = j;
-        continue;
-      }
-    }
-    out.add(_PhaseDisplayMeta(
-      number: '$mainNum',
-      label: cur.cleaned,
-      isSubPhase: false,
-      parentLabel: '',
-      showGroupHeader: false,
-      groupHeaderNum: '',
-      groupHeaderLabel: '',
-      runCount: 1,
-    ));
-    i++;
-  }
-  return out;
-}
-
 class _TrackerPhaseCard extends StatelessWidget {
   const _TrackerPhaseCard({
     super.key,
@@ -928,7 +839,7 @@ class _TrackerPhaseCard extends StatelessWidget {
                               children: [
                                 Expanded(
                                   child: Text(
-                                    displayTitle ?? _stripRomanPrefix(phase.phaseName),
+                                    displayTitle ?? stripRomanPrefix(phase.phaseName),
                                     maxLines: 2,
                                     overflow: TextOverflow.ellipsis,
                                     style: BtText.body(context, weight: FontWeight.w600, color: total > 0 && done == 0 && !isActive ? Bt.ink2 : Bt.ink),
@@ -4733,7 +4644,7 @@ class _EditActivitySheetState extends State<_EditActivitySheet> {
                   isExpanded: true,
                   decoration: const InputDecoration(),
                   items: () {
-                    final metaList = _computePhaseDisplayMeta(widget.allPhases);
+                    final metaList = computePhaseDisplayMeta(widget.allPhases);
                     return [
                       for (var i = 0; i < widget.allPhases.length; i++)
                         DropdownMenuItem(

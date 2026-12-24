@@ -15,6 +15,7 @@ import 'package:buildtrack_mobile/screen/reports/report_ledger_data.dart';
 import 'package:buildtrack_mobile/screen/reports/report_money.dart';
 import 'package:buildtrack_mobile/models/project_model.dart';
 import 'package:buildtrack_mobile/common/utils/phase_allocation_helper.dart';
+import 'package:buildtrack_mobile/common/utils/phase_display_helper.dart';
 import 'package:buildtrack_mobile/screen/reports/report_export_helper.dart';
 import 'package:buildtrack_mobile/screen/reports/csv_import_helper.dart';
 import 'package:buildtrack_mobile/screen/reports/report_widgets.dart' show ReportQuickTile;
@@ -2819,7 +2820,8 @@ class _ReportsViewState extends State<_ReportsView> {
 
   Future<void> _pickPhase(BuildContext context, ProjectProvider projectProvider) async {
     final o = _whereOptions(projectProvider);
-    final v = await _pickOption(context, 'Phase', [const MapEntry('Select Phase', 'All phases'), ...o.phases.map((ph) => MapEntry(ph.id, ph.phaseName))], _selectedPhaseId ?? 'Select Phase');
+    final phaseDisplayMap = PhaseDisplayMap.fromPhases(o.phases);
+    final v = await _pickOption(context, 'Phase', [const MapEntry('Select Phase', 'All phases'), ...o.phases.map((ph) => MapEntry(ph.id, phaseDisplayMap.resolve(phaseId: ph.id, phase: ph.phaseName)))], _selectedPhaseId ?? 'Select Phase');
     if (v == null || !mounted) return;
     final next = v == 'Select Phase' ? null : v;
     if (next == _selectedPhaseId) return;
@@ -2880,7 +2882,7 @@ class _ReportsViewState extends State<_ReportsView> {
           ],
           _WhereChip(
             label: 'Phase',
-            value: o.phase?.phaseName ?? (_selectedPhaseId == null ? null : 'Phase'),
+            value: o.phase != null ? PhaseDisplayMap.fromPhases(o.phases).resolve(phaseId: o.phase!.id, phase: o.phase!.phaseName) : (_selectedPhaseId == null ? null : 'Phase'),
             enabled: !hasProject || o.phases.isNotEmpty,
             dim: !hasProject,
             onTap: () => _whereChipTap(context, projectProvider, _pickPhase),
@@ -2973,7 +2975,7 @@ class _ReportsViewState extends State<_ReportsView> {
                     await _pickProject(sheetCtx, projectProvider);
                   }),
                   whereRow('Floor', _selectedFloor ?? 'All', hasProject && floors.isNotEmpty, () => _pickFloor(sheetCtx, projectProvider)),
-                  whereRow('Phase', selectedPhase?.phaseName ?? 'All', hasProject && phases.isNotEmpty, () => _pickPhase(sheetCtx, projectProvider)),
+                  whereRow('Phase', selectedPhase != null ? PhaseDisplayMap.fromPhases(phases).resolve(phaseId: selectedPhase.id, phase: selectedPhase.phaseName) : 'All', hasProject && phases.isNotEmpty, () => _pickPhase(sheetCtx, projectProvider)),
                   whereRow('Activity', _selectedActivityName ?? 'All', hasProject && (activityNames.isNotEmpty || _selectedActivityName != null), () => _pickActivity(sheetCtx, projectProvider)),
                 ],
               ),

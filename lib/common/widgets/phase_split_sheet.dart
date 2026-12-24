@@ -1,5 +1,6 @@
 import 'package:buildtrack_mobile/common/utils/currency_formatter.dart';
 import 'package:buildtrack_mobile/common/utils/phase_allocation_helper.dart';
+import 'package:buildtrack_mobile/common/utils/phase_display_helper.dart';
 import 'package:buildtrack_mobile/design/design.dart';
 import 'package:buildtrack_mobile/models/project_model.dart';
 import 'package:flutter/material.dart';
@@ -145,6 +146,7 @@ class _PhaseSplitSheetState extends State<_PhaseSplitSheet> {
     final bt = context.bt;
     final used = _rows.map(_key).toSet();
     final preview = distributeAllocations(_rows, widget.totalAmount);
+    final phaseDisplayMap = PhaseDisplayMap.fromPhases(widget.phases);
     final q = _searchCtrl.text.trim().toLowerCase();
     final filteredPhases = q.isEmpty
         ? widget.phases.where((ph) => ph.activities.isNotEmpty).toList()
@@ -309,7 +311,7 @@ class _PhaseSplitSheetState extends State<_PhaseSplitSheet> {
                                         children: [
                                           Expanded(
                                             child: Text(
-                                              ph.phaseName,
+                                              phaseDisplayMap.resolve(phaseId: ph.id, phase: ph.phaseName),
                                               style: BtText.subhead(context, weight: FontWeight.w600, color: Bt.ink),
                                             ),
                                           ),
@@ -474,7 +476,7 @@ class _PhaseSplitSheetState extends State<_PhaseSplitSheet> {
                                                           crossAxisAlignment: CrossAxisAlignment.start,
                                                           children: [
                                                             Text(
-                                                              g.phase,
+                                                              phaseDisplayMap.resolve(phaseId: g.key, phase: g.phase),
                                                               style: BtText.subhead(context, weight: FontWeight.w700, color: Bt.ink),
                                                             ),
                                                             Text(
