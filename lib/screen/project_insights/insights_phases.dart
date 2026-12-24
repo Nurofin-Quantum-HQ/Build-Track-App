@@ -1,5 +1,7 @@
 import 'dart:math' as math;
 
+import 'package:buildtrack_mobile/common/utils/phase_display_helper.dart';
+import 'package:buildtrack_mobile/models/project_model.dart';
 import 'package:buildtrack_mobile/models/project_insights.dart';
 import 'package:buildtrack_mobile/screen/project_insights/insights_theme.dart';
 import 'package:fl_chart/fl_chart.dart';
@@ -19,6 +21,9 @@ class PhaseMatrixCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final displayMap = PhaseDisplayMap.fromPhases([
+      for (final x in phases) ProjectPhase(id: x.id, phaseName: x.name),
+    ]);
     return InsCard(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
       child: Column(
@@ -39,7 +44,12 @@ class PhaseMatrixCard extends StatelessWidget {
               ],
             ),
           ),
-          for (final p in phases) _MatrixRow(phase: p, onTap: () => onOpen(p)),
+          for (final p in phases)
+            _MatrixRow(
+              phase: p,
+              displayName: displayMap.resolve(phaseId: p.id, phase: p.name),
+              onTap: () => onOpen(p),
+            ),
           const SizedBox(height: 12),
           Wrap(
             spacing: 12,
@@ -63,7 +73,7 @@ class _HeadCell extends StatelessWidget {
   final Color? color;
   @override
   Widget build(BuildContext context) => SizedBox(
-    width: 52,
+    width: 57,
     child: Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
@@ -108,8 +118,9 @@ class _Key extends StatelessWidget {
 }
 
 class _MatrixRow extends StatelessWidget {
-  const _MatrixRow({required this.phase, required this.onTap});
+  const _MatrixRow({required this.phase, required this.displayName, required this.onTap});
   final InsightPhase phase;
+  final String displayName;
   final VoidCallback onTap;
 
   @override
@@ -132,7 +143,7 @@ class _MatrixRow extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    phase.name,
+                    displayName,
                     style: Ins.t(13.5, w: FontWeight.w600, h: 1.2),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
@@ -181,9 +192,10 @@ class _Cell extends StatelessWidget {
     final vp = _varPct(planned, forecast);
     final over = used != null && used > 100;
     return Container(
-      width: 49,
-      height: 44,
+      width: 54,
+      height: 54,
       margin: const EdgeInsets.symmetric(horizontal: 1.5),
+      padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 3),
       decoration: BoxDecoration(
         color: planned <= 0 && actual <= 0 ? Colors.transparent : Ins.varianceFill(vp),
         borderRadius: BorderRadius.circular(6),
@@ -198,16 +210,23 @@ class _Cell extends StatelessWidget {
                 Text(
                   used == null ? inrCompact(actual) : '${used.round()}%',
                   style: Ins.mono(
-                    12,
-                    w: bold || over ? FontWeight.w700 : FontWeight.w500,
+                    11.5,
+                    w: bold || over ? FontWeight.w700 : FontWeight.w600,
                     c: over ? const Color(0xFF991B1B) : Ins.ink,
+                  ),
+                ),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    planned > 0 ? '${inrCompact(actual)}/${inrCompact(planned)}' : inrCompact(actual),
+                    style: Ins.t(9.5, c: Ins.ink2, w: FontWeight.w500, h: 1.15),
                   ),
                 ),
                 if (vp != null && vp.abs() >= 5 && actual > 0)
                   Text(
                     '${vp > 0 ? '▲' : '▼'}${vp.abs().round()}%',
                     style: Ins.t(
-                      10,
+                      9.5,
                       c: vp > 0 ? const Color(0xFF991B1B) : const Color(0xFF1E40AF),
                       w: FontWeight.w600,
                       h: 1.1,
