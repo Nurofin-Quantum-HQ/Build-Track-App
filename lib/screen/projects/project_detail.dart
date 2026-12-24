@@ -276,6 +276,29 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
                               '${meta.runCount} sub-phases',
                               style: BtText.caption(context),
                             ),
+                            if (canEditTracker) ...[
+                              const SizedBox(width: 6),
+                              TextButton.icon(
+                                onPressed: () {
+                                  final lastIdx = (i + meta.runCount - 1).clamp(0, selectedPhases.length - 1);
+                                  _showAddSubPhaseSheet(
+                                    context,
+                                    projectId: project.id,
+                                    parentLabel: meta.groupHeaderLabel,
+                                    afterPhaseId: selectedPhases[lastIdx].id,
+                                  );
+                                },
+                                icon: const Icon(Icons.add_rounded, size: 15),
+                                label: const Text('Sub-phase'),
+                                style: TextButton.styleFrom(
+                                  foregroundColor: Bt.ink,
+                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                  minimumSize: Size.zero,
+                                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                  textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                                ),
+                              ),
+                            ],
                           ],
                         ),
                       ),
@@ -934,15 +957,17 @@ class _TrackerPhaseCard extends StatelessWidget {
                             Padding(
                               padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
                               child: Wrap(
-                                spacing: 8,
-                                runSpacing: 8,
+                                spacing: 4,
+                                runSpacing: 4,
                                 children: [
-                                  BtButton(
-                                    label: 'Add activity',
-                                    icon: Icons.add_rounded,
-                                    small: true,
-                                    expand: false,
-                                    variant: BtButtonVariant.secondary,
+                                  IconButton(
+                                    tooltip: 'Add activity',
+                                    icon: const Icon(Icons.add_rounded, size: 20, color: Bt.ink),
+                                    style: IconButton.styleFrom(
+                                      backgroundColor: Bt.fill,
+                                      minimumSize: const Size(36, 36),
+                                      padding: EdgeInsets.zero,
+                                    ),
                                     onPressed: () => _showPhaseNameSheet(
                                       context,
                                       projectId: project.id,
@@ -950,12 +975,14 @@ class _TrackerPhaseCard extends StatelessWidget {
                                       isAddActivity: true,
                                     ),
                                   ),
-                                  BtButton(
-                                    label: 'Edit phase',
-                                    icon: Icons.edit_outlined,
-                                    small: true,
-                                    expand: false,
-                                    variant: BtButtonVariant.secondary,
+                                  IconButton(
+                                    tooltip: 'Edit phase',
+                                    icon: const Icon(Icons.edit_outlined, size: 18, color: Bt.ink),
+                                    style: IconButton.styleFrom(
+                                      backgroundColor: Bt.fill,
+                                      minimumSize: const Size(36, 36),
+                                      padding: EdgeInsets.zero,
+                                    ),
                                     onPressed: () => _showEditPhaseSheet(
                                       context,
                                       project: project,
@@ -3852,6 +3879,137 @@ Future<void> _showAddEntrySheet(
   );
 }
 
+
+Future<void> _showAddSubPhaseSheet(
+  BuildContext context, {
+  required String projectId,
+  required String parentLabel,
+  required String afterPhaseId,
+}) async {
+  final saved = await showModalBottomSheet<bool>(
+    context: context,
+    sheetAnimationStyle: btSheetStyleDefault(context),
+    isScrollControlled: true,
+    backgroundColor: Bt.ground,
+    barrierColor: Bt.scrim,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(Bt.rSheet)),
+    ),
+    builder: (_) => _AddSubPhaseSheet(
+      projectId: projectId,
+      parentLabel: parentLabel,
+      afterPhaseId: afterPhaseId,
+    ),
+  );
+  if (saved == true && context.mounted) {
+    btToast(context, 'Sub-phase added');
+  }
+}
+
+class _AddSubPhaseSheet extends StatefulWidget {
+  const _AddSubPhaseSheet({
+    required this.projectId,
+    required this.parentLabel,
+    required this.afterPhaseId,
+  });
+  final String projectId;
+  final String parentLabel;
+  final String afterPhaseId;
+  @override
+  State<_AddSubPhaseSheet> createState() => _AddSubPhaseSheetState();
+}
+
+class _AddSubPhaseSheetState extends State<_AddSubPhaseSheet> {
+  final _ctrl = TextEditingController();
+  String? _error;
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final name = _ctrl.text.trim();
+    if (name.isEmpty) {
+      setState(() => _error = 'Enter a sub-phase name.');
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    final provider = context.read<ProjectProvider>();
+    final ok = await provider.addSubPhase(
+      widget.projectId,
+      widget.parentLabel,
+      name,
+      afterPhaseId: widget.afterPhaseId,
+    );
+    if (!mounted) return;
+    if (ok) {
+      Navigator.pop(context, true);
+    } else {
+      setState(() {
+        _saving = false;
+        _error = provider.lastSaveError ?? 'Could not add sub-phase.';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(
+        left: 20,
+        right: 20,
+        top: 10,
+        bottom: MediaQuery.of(context).viewInsets.bottom + MediaQuery.of(context).padding.bottom + 16,
+      ),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                width: 38,
+                height: 5,
+                decoration: BoxDecoration(
+                  color: Bt.ink.withValues(alpha: .14),
+                  borderRadius: BorderRadius.circular(3),
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text('ADD SUB-PHASE', style: BtText.mono(context)),
+            const SizedBox(height: 4),
+            Text('Inside ${widget.parentLabel}', style: BtText.d3(context)),
+            const SizedBox(height: 16),
+            BtField(
+              label: 'Sub-phase name',
+              error: _error,
+              child: TextField(
+                controller: _ctrl,
+                autofocus: true,
+                textInputAction: TextInputAction.done,
+                onSubmitted: (_) => _submit(),
+                decoration: const InputDecoration(hintText: 'e.g. Lighting or Ceiling'),
+              ),
+            ),
+            const SizedBox(height: 20),
+            BtButton(
+              label: 'Add sub-phase',
+              loading: _saving,
+              onPressed: _saving ? null : _submit,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
 
 Future<void> _showEditPhaseSheet(
   BuildContext context, {

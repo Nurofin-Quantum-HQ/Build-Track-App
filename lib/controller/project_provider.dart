@@ -1383,6 +1383,44 @@ class ProjectProvider extends ChangeNotifier {
     return _persistSelectedPhases(projectId, phases);
   }
 
+  Future<bool> addSubPhase(
+    String projectId,
+    String parentLabel,
+    String subName, {
+    required String afterPhaseId,
+  }) async {
+    final trimmed = subName.trim();
+    if (trimmed.isEmpty) {
+      _lastSaveError = 'Enter a sub-phase name.';
+      return false;
+    }
+    final fullName = '$parentLabel - $trimmed';
+    final projectIndex = _projects.indexWhere((p) => p.id == projectId);
+    if (projectIndex == -1) return false;
+    final phases = List<ProjectPhase>.from(_projects[projectIndex].selectedPhases ?? []);
+    final dup = phases.any(
+      (ph) => ph.phaseName.trim().toLowerCase() == fullName.toLowerCase(),
+    );
+    if (dup) {
+      _lastSaveError = 'This sub-phase already exists under $parentLabel.';
+      return false;
+    }
+    final randSuffix = Random().nextInt(0xFFFFFF).toRadixString(36);
+    final newPhase = ProjectPhase(
+      id: 'custom_phase_${DateTime.now().millisecondsSinceEpoch}_$randSuffix',
+      phaseName: fullName,
+      isCustom: true,
+      activities: const [],
+    );
+    final afterIdx = phases.indexWhere((ph) => ph.id == afterPhaseId);
+    if (afterIdx != -1) {
+      phases.insert(afterIdx + 1, newPhase);
+    } else {
+      phases.add(newPhase);
+    }
+    return _persistSelectedPhases(projectId, phases);
+  }
+
   Future<bool> updatePhaseName(
     String projectId,
     String phaseId,
