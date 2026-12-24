@@ -14,24 +14,63 @@ double? _varPct(double planned, double? forecast) =>
 // HEAT MATRIX — phase × category: % of plan used, tinted by where it's heading
 // ═════════════════════════════════════════════════════════════════════════════
 
-class PhaseMatrixCard extends StatelessWidget {
+class PhaseMatrixCard extends StatefulWidget {
   const PhaseMatrixCard({super.key, required this.phases, required this.onOpen});
   final List<InsightPhase> phases;
   final void Function(InsightPhase) onOpen;
 
   @override
+  State<PhaseMatrixCard> createState() => _PhaseMatrixCardState();
+}
+
+class _PhaseMatrixCardState extends State<PhaseMatrixCard> {
+  final Set<String> _expanded = {};
+
+  @override
   Widget build(BuildContext context) {
+    final phases = widget.phases;
     final displayMap = PhaseDisplayMap.fromPhases([
       for (final x in phases) ProjectPhase(id: x.id, phaseName: x.name),
     ]);
+    final expandableIds = [
+      for (final x in phases)
+        if (x.activities.isNotEmpty) x.id,
+    ];
+    final allExpanded = expandableIds.isNotEmpty && expandableIds.every(_expanded.contains);
     return InsCard(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const InsCardHeader(
-            title: 'Phase budgets',
-            description: 'Number = % of the phase budget already spent. Colour = where it is heading at completion.',
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Expanded(
+                child: InsCardHeader(
+                  title: 'Phase budgets',
+                  description: 'Tap ▸ to see activities. Number = % spent, line below = spent/budget.',
+                ),
+              ),
+              if (expandableIds.isNotEmpty)
+                TextButton(
+                  onPressed: () => setState(() {
+                    if (allExpanded) {
+                      _expanded.clear();
+                    } else {
+                      _expanded
+                        ..clear()
+                        ..addAll(expandableIds);
+                    }
+                  }),
+                  style: TextButton.styleFrom(
+                    foregroundColor: Ins.primary,
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: Text(allExpanded ? 'Collapse all' : 'Expand all', style: Ins.t(12, w: FontWeight.w600, c: Ins.primary)),
+                ),
+            ],
           ),
           // header
           Padding(
@@ -44,12 +83,25 @@ class PhaseMatrixCard extends StatelessWidget {
               ],
             ),
           ),
-          for (final p in phases)
+          for (final p in phases) ...[
             _MatrixRow(
               phase: p,
               displayName: displayMap.resolve(phaseId: p.id, phase: p.name),
-              onTap: () => onOpen(p),
+              hasActivities: p.activities.isNotEmpty,
+              isExpanded: _expanded.contains(p.id),
+              onToggleExpand: () => setState(() {
+                if (_expanded.contains(p.id)) {
+                  _expanded.remove(p.id);
+                } else {
+                  _expanded.add(p.id);
+                }
+              }),
+              onTap: () => widget.onOpen(p),
             ),
+            if (_expanded.contains(p.id))
+              for (var i = 0; i < p.activities.length; i++)
+                _ActivityMatrixRow(index: i, activity: p.activities[i]),
+          ],
           const SizedBox(height: 12),
           Wrap(
             spacing: 12,
@@ -118,9 +170,19 @@ class _Key extends StatelessWidget {
 }
 
 class _MatrixRow extends StatelessWidget {
-  const _MatrixRow({required this.phase, required this.displayName, required this.onTap});
+  const _MatrixRow({
+    required this.phase,
+    required this.displayName,
+    required this.hasActivities,
+    required this.isExpanded,
+    required this.onToggleExpand,
+    required this.onTap,
+  });
   final InsightPhase phase;
   final String displayName;
+  final bool hasActivities;
+  final bool isExpanded;
+  final VoidCallback onToggleExpand;
   final VoidCallback onTap;
 
   @override
@@ -137,6 +199,19 @@ class _MatrixRow extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 6),
         child: Row(
           children: [
+            if (hasActivities)
+              InkWell(
+                onTap: onToggleExpand,
+                borderRadius: BorderRadius.circular(6),
+                child: Padding(
+                  padding: const EdgeInsets.only(right: 4, top: 6, bottom: 6),
+                  child: Icon(
+                    isExpanded ? Icons.keyboard_arrow_down_rounded : Icons.keyboard_arrow_right_rounded,
+                    size: 18,
+                    color: Ins.ink2,
+                  ),
+                ),
+              ),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -175,6 +250,62 @@ class _MatrixRow extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _ActivityMatrixRow extends StatelessWidget {
+  const _ActivityMatrixRow({required this.index, required this.activity});
+  final int index;
+  final InsightActivity activity;
+
+  double? _actForecast(double planned, double actual) {
+    if (planned <= 0) return null;
+    if (actual > planned || activity.completed) return actual;
+    return null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      constraints: const BoxConstraints(minHeight: 54),
+      color: Ins.border.withValues(alpha: 0.35),
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      child: Row(
+        children: [
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  '${index + 1}. ${activity.name}',
+                  style: Ins.t(12, w: FontWeight.w500, c: Ins.ink2, h: 1.2),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                Text(
+                  activity.completed ? 'Done' : (activity.actual.total > 0 ? 'In progress' : 'Not started'),
+                  style: Ins.t(10.5, c: activity.completed ? Ins.good : Ins.ink3),
+                ),
+              ],
+            ),
+          ),
+          for (final c in CostCategory.values)
+            _Cell(
+              planned: activity.planned.of(c),
+              actual: activity.actual.of(c),
+              forecast: _actForecast(activity.planned.of(c), activity.actual.of(c)),
+            ),
+          _Cell(
+            planned: activity.planned.total,
+            actual: activity.actual.total,
+            forecast: _actForecast(activity.planned.total, activity.actual.total),
+            bold: true,
+          ),
+        ],
       ),
     );
   }
