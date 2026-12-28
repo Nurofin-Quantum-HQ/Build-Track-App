@@ -733,6 +733,7 @@ class ProjectModel {
   final double? budgetEquipment;
   final double? budgetMisc;
   final String? projectStatus;
+  final String? archiveStatus;
   final String? photo;
   final String? scope;
   final List<String>? documents;
@@ -779,6 +780,7 @@ class ProjectModel {
     this.budgetEquipment,
     this.budgetMisc,
     this.projectStatus,
+    this.archiveStatus,
     this.photo,
     this.scope,
     this.documents,
@@ -876,6 +878,7 @@ class ProjectModel {
       budgetEquipment: budgetEquipment ?? this.budgetEquipment,
       budgetMisc: budgetMisc ?? this.budgetMisc,
       projectStatus: projectStatus ?? this.projectStatus,
+      archiveStatus: archiveStatus,
       photo: clearPhoto ? null : (photo ?? this.photo),
       scope: scope ?? this.scope,
       documents: clearDocuments ? null : (documents ?? this.documents),
@@ -1179,6 +1182,7 @@ class ProjectModel {
       budgetEquipment: bEq > 0 ? bEq : null,
       budgetMisc: bMisc > 0 ? bMisc : null,
       projectStatus: resolvedProjectStatus,
+      archiveStatus: j["status"]?.toString(),
       photo: j['photo']?.toString(),
       scope: j['scope']?.toString(),
       documents: (j['documents'] as List?)?.map((e) => e.toString()).toList(),

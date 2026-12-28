@@ -3956,19 +3956,19 @@ class _ArchiveDeleteProjectCard extends StatefulWidget {
 class _ArchiveDeleteProjectCardState extends State<_ArchiveDeleteProjectCard> {
   bool _downloading = false;
 
-  Future<void> _download() async {
+  Future<void> _download({bool zip = false}) async {
     if (_downloading) return;
     setState(() => _downloading = true);
     try {
-      final bytes = await ApiService.downloadProjectArchive(widget.project.id);
+      final bytes = await ApiService.downloadProjectArchive(widget.project.id, zip: zip);
       final safe = widget.project.name
           .replaceAll(RegExp(r'[^a-zA-Z0-9_-]+'), '_')
           .replaceAll(RegExp(r'^_+|_+$'), '');
       await saveAndShareBytes(
         bytes: bytes,
-        filename: '${safe.isEmpty ? 'Project' : safe}_Complete_Archive.xlsx',
-        mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-        shareText: 'Complete Excel archive for ${widget.project.name}',
+        filename: '${safe.isEmpty ? 'Project' : safe}_${zip ? 'Full_Backup.zip' : 'Complete_Archive.xlsx'}',
+        mimeType: zip ? 'application/zip' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        shareText: 'Project archive for ${widget.project.name}',
       );
     } catch (e) {
       if (mounted) btToast(context, e.toString().replaceFirst('Exception: ', ''), error: true);
@@ -4023,6 +4023,13 @@ class _ArchiveDeleteProjectCardState extends State<_ArchiveDeleteProjectCard> {
           ),
           const SizedBox(height: 8),
           BtButton(
+            label: 'Download Full Backup (.zip: Excel + Photos + JSON)',
+            variant: BtButtonVariant.secondary,
+            loading: _downloading,
+            onPressed: _downloading ? null : () => _download(zip: true),
+          ),
+          const SizedBox(height: 8),
+          BtButton(
             label: 'Delete Project',
             icon: Icons.delete_outline_rounded,
             variant: BtButtonVariant.destructive,
@@ -4050,7 +4057,7 @@ class _DeleteProjectSheetState extends State<_DeleteProjectSheet> {
   String? _error;
 
   bool get _isCompleted =>
-      (widget.project.projectStatus ?? '').trim().toLowerCase() == 'completed';
+      widget.project.archiveStatus == 'Completed';
 
   @override
   void dispose() {
@@ -4058,22 +4065,22 @@ class _DeleteProjectSheetState extends State<_DeleteProjectSheet> {
     super.dispose();
   }
 
-  Future<void> _download() async {
+  Future<void> _download({bool zip = false}) async {
     if (_downloading) return;
     setState(() {
       _downloading = true;
       _error = null;
     });
     try {
-      final bytes = await ApiService.downloadProjectArchive(widget.project.id);
+      final bytes = await ApiService.downloadProjectArchive(widget.project.id, zip: zip);
       final safe = widget.project.name
           .replaceAll(RegExp(r'[^a-zA-Z0-9_-]+'), '_')
           .replaceAll(RegExp(r'^_+|_+$'), '');
       await saveAndShareBytes(
         bytes: bytes,
-        filename: '${safe.isEmpty ? 'Project' : safe}_Complete_Archive.xlsx',
-        mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-        shareText: 'Complete Excel archive for ${widget.project.name}',
+        filename: '${safe.isEmpty ? 'Project' : safe}_${zip ? 'Full_Backup.zip' : 'Complete_Archive.xlsx'}',
+        mimeType: zip ? 'application/zip' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        shareText: 'Project archive for ${widget.project.name}',
       );
       if (mounted) setState(() => _downloaded = true);
     } catch (e) {
@@ -4087,7 +4094,7 @@ class _DeleteProjectSheetState extends State<_DeleteProjectSheet> {
 
   Future<void> _confirmDelete() async {
     if (!_isCompleted || !_downloaded || _deleting) return;
-    if (_ctrl.text.trim() != widget.project.name.trim()) {
+    if (_ctrl.text != widget.project.name) {
       setState(() => _error = 'Type the exact project name to confirm.');
       return;
     }
@@ -4109,7 +4116,7 @@ class _DeleteProjectSheetState extends State<_DeleteProjectSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final nameMatch = _ctrl.text.trim() == widget.project.name.trim();
+    final nameMatch = _ctrl.text == widget.project.name;
     return Padding(
       padding: EdgeInsets.only(
         left: 20,
@@ -4154,6 +4161,13 @@ class _DeleteProjectSheetState extends State<_DeleteProjectSheet> {
               variant: BtButtonVariant.secondary,
               loading: _downloading,
               onPressed: _downloading ? null : _download,
+            ),
+            const SizedBox(height: 8),
+            BtButton(
+              label: 'Download Full Backup (.zip: Excel + Photos + JSON)',
+              variant: BtButtonVariant.secondary,
+              loading: _downloading,
+              onPressed: _downloading ? null : () => _download(zip: true),
             ),
             if (_isCompleted) ...[
               const SizedBox(height: 14),
