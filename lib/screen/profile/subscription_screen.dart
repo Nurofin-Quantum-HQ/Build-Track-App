@@ -425,7 +425,8 @@ class _SubscriptionScreenContentState
     _PlanInfo plan,
   ) async {
     if (plan.productId == null) return;
-    if (sub.currentPlan == plan.plan) return;
+    final allowRenewCurrent = sub.expiringSoon || sub.status == SubscriptionStatus.expired;
+    if (sub.currentPlan == plan.plan && !allowRenewCurrent) return;
     Breadcrumbs.tap('Pay for plan');
     final params = await sub.purchase(plan.productId!, isRecurring: _isAutoPay);
     if (!context.mounted) return;
@@ -441,16 +442,14 @@ class _SubscriptionScreenContentState
       ),
     );
     if (!context.mounted) return;
-    if (result == true || sub.isPaid) {
+    if (result == true) {
       _showSuccessDialog(context, plan);
     } else {
-      if (!sub.isPaid) {
-        btToast(
-          context,
-          sub.error.isNotEmpty ? sub.error : "Payment didn't go through. You haven't been upgraded.",
-          error: true,
-        );
-      }
+      btToast(
+        context,
+        sub.error.isNotEmpty ? sub.error : "Payment didn't go through. You haven't been upgraded.",
+        error: true,
+      );
     }
   }
 
