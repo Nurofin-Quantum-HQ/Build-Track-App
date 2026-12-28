@@ -391,6 +391,9 @@ class ProjectActivity {
   final ActivityBudget? budget;
   final double? qty;
   final String? unit;
+  final String? plannedStart;
+  final String? plannedEnd;
+  final double? percent;
   final double? materialRate;
   final double? materialAmount;
   final double? labourRate;
@@ -413,6 +416,9 @@ class ProjectActivity {
     this.budget,
     this.qty,
     this.unit,
+    this.plannedStart,
+    this.plannedEnd,
+    this.percent,
     this.materialRate,
     this.materialAmount,
     this.labourRate,
@@ -442,6 +448,9 @@ class ProjectActivity {
     ActivityBudget? budget,
     double? qty,
     String? unit,
+    String? plannedStart,
+    String? plannedEnd,
+    double? percent,
     double? materialRate,
     double? materialAmount,
     double? labourRate,
@@ -465,6 +474,9 @@ class ProjectActivity {
       budget: budget ?? this.budget,
       qty: qty ?? this.qty,
       unit: unit ?? this.unit,
+      plannedStart: plannedStart ?? this.plannedStart,
+      plannedEnd: plannedEnd ?? this.plannedEnd,
+      percent: percent ?? this.percent,
       materialRate: materialRate ?? this.materialRate,
       materialAmount: materialAmount ?? this.materialAmount,
       labourRate: labourRate ?? this.labourRate,
@@ -480,7 +492,9 @@ class ProjectActivity {
     'isCustom': isCustom,
     'completed': completed,
     'isCompleted': completed,
-    'status': completed ? 'Completed' : 'Pending',
+    'status': completed
+        ? 'Completed'
+        : ((percent ?? 0) > 0 && (percent ?? 0) < 100 ? 'In Progress' : 'Pending'),
     if (completedAt != null) 'completedAt': completedAt!.toIso8601String(),
     if (notes != null) 'notes': notes,
     'photo': photo,
@@ -490,6 +504,9 @@ class ProjectActivity {
     'budgetEquipment': budgetEquipment ?? 0.0,
     if (qty != null) 'qty': qty,
     if (unit != null) 'unit': unit,
+    if (plannedStart != null) 'plannedStart': plannedStart,
+    if (plannedEnd != null) 'plannedEnd': plannedEnd,
+    if (percent != null) 'percent': completed ? 100 : ((percent! >= 100) ? 0 : percent),
     if (materialRate != null) 'materialRate': materialRate,
     if (materialAmount != null) 'materialAmount': materialAmount,
     if (labourRate != null) 'labourRate': labourRate,
@@ -537,6 +554,9 @@ class ProjectActivity {
           : ActivityBudget.zero(mat, lab, equ),
       qty: (j['qty'] as num?)?.toDouble(),
       unit: j['unit']?.toString(),
+      plannedStart: j['plannedStart']?.toString(),
+      plannedEnd: j['plannedEnd']?.toString(),
+      percent: (j['percent'] as num?)?.toDouble(),
       materialRate: (j['materialRate'] as num?)?.toDouble(),
       materialAmount: (j['materialAmount'] as num?)?.toDouble(),
       labourRate: (j['labourRate'] as num?)?.toDouble(),
