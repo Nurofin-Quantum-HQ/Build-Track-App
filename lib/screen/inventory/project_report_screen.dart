@@ -288,20 +288,20 @@ class _ExportArchiveButton extends StatefulWidget {
 class _ExportArchiveButtonState extends State<_ExportArchiveButton> {
   bool _busy = false;
 
-  Future<void> _download() async {
+  Future<void> _download({bool zip = false}) async {
     if (_busy) return;
     setState(() => _busy = true);
     try {
-      final bytes = await ApiService.downloadProjectArchive(widget.project.id);
+      final bytes = await ApiService.downloadProjectArchive(widget.project.id, zip: zip);
       final safe = widget.project.name
           .replaceAll(RegExp(r'[^a-zA-Z0-9_-]+'), '_')
           .replaceAll(RegExp(r'^_+|_+$'), '');
-      final filename = '${safe.isEmpty ? 'Project' : safe}_Complete_Archive.xlsx';
+      final filename = '${safe.isEmpty ? 'Project' : safe}_${zip ? 'Full_Backup.zip' : 'Complete_Archive.xlsx'}';
       await saveAndShareBytes(
         bytes: bytes,
         filename: filename,
-        mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-        shareText: 'Complete Excel archive for ${widget.project.name}',
+        mimeType: zip ? 'application/zip' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        shareText: 'Project archive for ${widget.project.name}',
       );
     } catch (e) {
       if (mounted) {
@@ -314,13 +314,22 @@ class _ExportArchiveButtonState extends State<_ExportArchiveButton> {
 
   @override
   Widget build(BuildContext context) {
-    return BtButton(
-      label: 'Download Full Excel (.xlsx)',
-      icon: Icons.table_view_outlined,
-      variant: BtButtonVariant.secondary,
-      loading: _busy,
-      onPressed: _busy ? null : _download,
-    );
+    return Column(children: [
+      BtButton(
+        label: 'Download Full Excel (.xlsx)',
+        icon: Icons.table_view_outlined,
+        variant: BtButtonVariant.secondary,
+        loading: _busy,
+        onPressed: _busy ? null : _download,
+      ),
+      const SizedBox(height: 8),
+      BtButton(
+        label: 'Download Full Backup (.zip: Excel + Photos + JSON)',
+        variant: BtButtonVariant.secondary,
+        loading: _busy,
+        onPressed: _busy ? null : () => _download(zip: true),
+      ),
+    ]);
   }
 }
 
