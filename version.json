@@ -1,9 +1,9 @@
 {
-  "version": "1.8.0",
-  "buildNumber": 118,
+  "version": "1.9.0",
+  "buildNumber": 121,
   "downloadUrl": "https://github.com/Nurofin-Quantum-HQ/Build-Track-App/releases/latest/download/app-release.apk",
-  "sha256": "e56065a29eb5cfd670c6765fd31f3d2ee35389b6dda273e1f0069e37928fb6fa",
-  "releaseNotes": "Latest updates and enhancements for BuildTrack (v1.8.0).",
+  "sha256": "4d98c7e381515f17d2640bcbd3be957bc819ed0b1416a77fd978d6c8f2df2565",
+  "releaseNotes": "Latest updates and enhancements for BuildTrack (v1.9.0).",
   "forceUpdate": false,
-  "publishedAt": "2026-12-28T07:34:48Z"
+  "publishedAt": "2026-12-28T08:25:44Z"
 }
