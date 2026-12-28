@@ -23,10 +23,13 @@ Future<void> saveAndShareBytes({
   final tempDir = await getTemporaryDirectory();
   final file = File('${tempDir.path}/$filename');
   await file.writeAsBytes(bytes, flush: true);
-  await SharePlus.instance.share(
+  final result = await SharePlus.instance.share(
     ShareParams(
       files: [XFile(file.path, mimeType: mimeType)],
       text: shareText,
     ),
   );
+  if (result.status == ShareResultStatus.dismissed) {
+    throw Exception('Archive sharing cancelled');
+  }
 }
