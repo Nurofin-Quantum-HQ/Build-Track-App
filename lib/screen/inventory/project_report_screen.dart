@@ -1,4 +1,4 @@
-import 'package:buildtrack_mobile/design/design.dart';
+﻿import 'package:buildtrack_mobile/design/design.dart';
 import 'package:buildtrack_mobile/common/themes/app_colors.dart';
 import 'package:buildtrack_mobile/common/themes/app_theme.dart';
 import 'package:buildtrack_mobile/common/widgets/app_widgets.dart';
@@ -7,6 +7,8 @@ import 'package:buildtrack_mobile/models/project_model.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:buildtrack_mobile/common/utils/currency_formatter.dart';
+import 'package:buildtrack_mobile/common/utils/phase_display_helper.dart';
+import 'package:buildtrack_mobile/common/utils/phase_allocation_helper.dart';
 class ProjectReportScreen extends StatelessWidget {
   const ProjectReportScreen({super.key});
   @override
@@ -16,7 +18,7 @@ class ProjectReportScreen extends StatelessWidget {
     if (provider.isLoading) {
       return const Scaffold(
         backgroundColor: Bt.ground,
-        body: BtPageLoader(label: 'Loading project…'),
+        body: BtPageLoader(label: 'Loading projectâ€¦'),
       );
     }
     if (project == null) {
@@ -57,6 +59,10 @@ class ProjectReportScreen extends StatelessWidget {
                     const SizedBox(height: 14),
                     const BtSectionHeader(title: 'Financial Snapshot'),
                     _FinancialSnapshot(project: project),
+                    if ((project.selectedPhases ?? const []).isNotEmpty) ...[
+                      const SizedBox(height: 14),
+                      _PhaseActivityReportSection(project: project, entries: all),
+                    ],
                     const SizedBox(height: 14),
                     BtSectionHeader(
                       title: 'Labour',
@@ -263,6 +269,367 @@ class _SummaryCard extends StatelessWidget {
       'Dec',
     ];
     return '${d.day} ${m[d.month - 1]} ${d.year}';
+  }
+}
+
+class _PhaseActivityReportSection extends StatefulWidget {
+  const _PhaseActivityReportSection({required this.project, required this.entries});
+  final ProjectModel project;
+  final List<EntryModel> entries;
+  @override
+  State<_PhaseActivityReportSection> createState() => _PhaseActivityReportSectionState();
+}
+
+class _PhaseActivityReportSectionState extends State<_PhaseActivityReportSection> {
+  final Set<String> _openIds = {};
+
+  static const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+  int? _dayNum(String? raw) {
+    if (raw == null) return null;
+    final m = RegExp(r'^(\d{4})-(\d{2})-(\d{2})').firstMatch(raw.trim());
+    if (m == null) return null;
+    final y = int.tryParse(m.group(1)!);
+    final mo = int.tryParse(m.group(2)!);
+    final d = int.tryParse(m.group(3)!);
+    if (y == null || mo == null || d == null) return null;
+    return DateTime.utc(y, mo, d).millisecondsSinceEpoch ~/ 86400000;
+  }
+
+  String _fmtDay(int n) {
+    final dt = DateTime.fromMillisecondsSinceEpoch(n * 86400000, isUtc: true);
+    return '${dt.day} ${_months[dt.month - 1]}';
+  }
+
+  String _fmtRange(int? s, int? e) {
+    if (s == null || e == null) return 'No dates';
+    return s == e ? _fmtDay(s) : '${_fmtDay(s)} to ${_fmtDay(e)}';
+  }
+
+  double _actBudget(ProjectActivity a) =>
+      (a.budgetMaterial ?? 0.0) + (a.budgetLabour ?? 0.0) + (a.budgetEquipment ?? 0.0);
+
+  double _actPct(ProjectActivity a) {
+    if (a.completed) return 100.0;
+    final p = a.percent ?? 0.0;
+    return p >= 100 ? 0.0 : p.clamp(0.0, 100.0);
+  }
+
+  (String, Color) _actStatus(ProjectActivity a, int today) {
+    if (a.completed) return ('Done', Bt.green);
+    final s = _dayNum(a.plannedStart);
+    final e = _dayNum(a.plannedEnd);
+    if (s == null || e == null) return ('No dates', Bt.amber);
+    if (today > e || (today > s && _actPct(a) == 0)) return ('Late', Bt.red);
+    if (_actPct(a) > 0 || today >= s) return ('In progress', Bt.ink);
+    return ('Upcoming', Bt.ink3);
+  }
+
+  String _qtyUnit(ProjectActivity a) {
+    final q = a.qty ?? 0.0;
+    final u = (a.unit ?? '').trim();
+    if (q <= 0 && u.isEmpty) return '';
+    if (q <= 0) return u;
+    final qStr = q == q.truncateToDouble() ? q.toInt().toString() : q.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
+    return u.isNotEmpty ? '$qStr $u' : qStr;
+  }
+
+  int _photoCount(ProjectActivity a) {
+    final set = <String>{};
+    if (a.photos != null) {
+      for (final u in a.photos!) {
+        if (u.trim().isNotEmpty) set.add(u.trim());
+      }
+    }
+    if ((a.photo ?? '').trim().isNotEmpty) set.add(a.photo!.trim());
+    return set.length;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final phases = widget.project.selectedPhases ?? const <ProjectPhase>[];
+    if (phases.isEmpty) return const SizedBox.shrink();
+
+    final now = DateTime.now();
+    final today = DateTime.utc(now.year, now.month, now.day).millisecondsSinceEpoch ~/ 86400000;
+    final allOpen = phases.every((p) => _openIds.contains(p.id));
+
+    final spentByAct = <String, double>{};
+    var assignedTotal = 0.0;
+    var projectTotal = 0.0;
+    for (final e in widget.entries) {
+      projectTotal += e.amount;
+    }
+    for (final ph in phases) {
+      for (final a in ph.activities) {
+        final s = widget.entries.fold(
+          0.0,
+          (sum, e) => sum + activitySpendShare(e, activityId: a.id, activityName: a.name),
+        );
+        spentByAct[a.id] = s;
+        assignedTotal += s;
+      }
+    }
+    final unassigned = (projectTotal - assignedTotal) > 0.5 ? (projectTotal - assignedTotal) : 0.0;
+
+    // Group consecutive/matching Main - Sub phases (stripping Roman prefixes)
+    final groups = <({String key, String name, List<({ProjectPhase phase, String sub})> subs})>[];
+    for (final ph in phases) {
+      final cleaned = stripRomanPrefix(ph.phaseName);
+      final cut = cleaned.indexOf(' - ');
+      final main = cut > 0 ? cleaned.substring(0, cut).trim() : cleaned;
+      final sub = cut > 0 ? cleaned.substring(cut + 3).trim() : cleaned;
+      final key = main.toLowerCase();
+      final idx = groups.indexWhere((g) => g.key == key);
+      if (idx >= 0) {
+        groups[idx].subs.add((phase: ph, sub: sub));
+      } else {
+        groups.add((key: key, name: main, subs: [(phase: ph, sub: sub)]));
+      }
+    }
+
+    ({int? start, int? end, double bud, double spent, int done, int count, double pct}) roll(List<ProjectActivity> acts) {
+      int? s, e;
+      double bud = 0, spent = 0, valDone = 0;
+      int done = 0;
+      for (final a in acts) {
+        final asd = _dayNum(a.plannedStart);
+        final aed = _dayNum(a.plannedEnd);
+        if (asd != null && (s == null || asd < s)) s = asd;
+        if (aed != null && (e == null || aed > e)) e = aed;
+        final b = _actBudget(a);
+        bud += b;
+        spent += spentByAct[a.id] ?? 0.0;
+        valDone += (b * _actPct(a)) / 100.0;
+        if (a.completed) done++;
+      }
+      return (start: s, end: e, bud: bud, spent: spent, done: done, count: acts.length, pct: bud > 0 ? (valDone / bud) * 100.0 : 0.0);
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        BtSectionHeader(
+          title: 'Phase & Activity Report',
+          action: allOpen ? 'Collapse all' : 'Expand all',
+          onAction: () => setState(() {
+            if (allOpen) {
+              _openIds.clear();
+            } else {
+              _openIds.addAll(phases.map((p) => p.id));
+            }
+          }),
+        ),
+        for (final g in groups) ...[
+          Builder(builder: (_) {
+            final gActs = [for (final s in g.subs) ...s.phase.activities];
+            final gr = roll(gActs);
+            final gVar = gr.bud - gr.spent;
+            final isStandalone = g.subs.length == 1 && g.subs.first.sub.trim().toLowerCase() == g.name.trim().toLowerCase();
+            final standalonePhase = isStandalone ? g.subs.first.phase : null;
+            final standaloneOpen = standalonePhase != null && _openIds.contains(standalonePhase.id);
+
+            Widget actTile(ProjectActivity a, double indent) {
+              final bud = _actBudget(a);
+              final sp = spentByAct[a.id] ?? 0.0;
+              final vr = bud - sp;
+              final (stLbl, stCol) = _actStatus(a, today);
+              final p = _actPct(a).round();
+              final qStr = _qtyUnit(a);
+              final pCount = _photoCount(a);
+              final notes = (a.notes ?? '').trim();
+              return Container(
+                padding: EdgeInsets.fromLTRB(indent, 10, 12, 10),
+                decoration: const BoxDecoration(border: Border(top: BorderSide(color: Bt.line))),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Text(a.name, style: BtText.body(context, weight: FontWeight.w500).copyWith(fontSize: 13.5)),
+                        ),
+                        const SizedBox(width: 8),
+                        Text('$stLbl Â· $p%', style: BtText.caption(context, color: stCol, weight: FontWeight.w700)),
+                      ],
+                    ),
+                    const SizedBox(height: 3),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 2,
+                      children: [
+                        Text(_fmtRange(_dayNum(a.plannedStart), _dayNum(a.plannedEnd)), style: BtText.caption(context, color: Bt.ink3).copyWith(fontSize: 11.5)),
+                        if (qStr.isNotEmpty) Text(qStr, style: BtText.caption(context, color: Bt.ink2, weight: FontWeight.w600).copyWith(fontSize: 11.5)),
+                        if (pCount > 0) Text('$pCount photo${pCount == 1 ? '' : 's'}', style: BtText.caption(context, color: Bt.ink2).copyWith(fontSize: 11.5)),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        Expanded(child: Text('Bud ${formatCurrency(bud)}', style: BtText.caption(context, color: Bt.ink2).copyWith(fontSize: 11.5))),
+                        Expanded(child: Text('Spent ${formatCurrency(sp)}', style: BtText.caption(context, color: Bt.ink2).copyWith(fontSize: 11.5))),
+                        Expanded(
+                          child: Text(
+                            'Var ${formatCurrency(vr)}',
+                            textAlign: TextAlign.end,
+                            style: BtText.caption(context, color: vr < 0 ? Bt.red : (vr > 0 ? Bt.green : Bt.ink3), weight: FontWeight.w600).copyWith(fontSize: 11.5),
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (notes.isNotEmpty) ...[
+                      const SizedBox(height: 3),
+                      Text(notes, maxLines: 2, overflow: TextOverflow.ellipsis, style: BtText.caption(context, color: Bt.ink3).copyWith(fontSize: 11.5)),
+                    ],
+                  ],
+                ),
+              );
+            }
+
+            return Container(
+              margin: const EdgeInsets.only(bottom: 10),
+              decoration: BoxDecoration(
+                color: Bt.card,
+                borderRadius: BorderRadius.circular(Bt.rCard),
+                border: Border.all(color: Bt.line),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  InkWell(
+                    onTap: isStandalone
+                        ? () => setState(() {
+                              if (!_openIds.add(standalonePhase!.id)) _openIds.remove(standalonePhase.id);
+                            })
+                        : null,
+                    child: Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Bt.fill,
+                        borderRadius: BorderRadius.vertical(
+                          top: const Radius.circular(Bt.rCard),
+                          bottom: isStandalone && !standaloneOpen ? const Radius.circular(Bt.rCard) : Radius.zero,
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              if (isStandalone) ...[
+                                Icon(standaloneOpen ? Icons.keyboard_arrow_down_rounded : Icons.keyboard_arrow_right_rounded, size: 18, color: Bt.ink),
+                                const SizedBox(width: 4),
+                              ],
+                              Expanded(
+                                child: Text(
+                                  isStandalone ? g.name : '${g.name} (${g.subs.length})',
+                                  style: BtText.subhead(context, weight: FontWeight.w700, color: Bt.ink),
+                                ),
+                              ),
+                              Text('${gr.done}/${gr.count} Â· ${gr.pct.round()}%', style: BtText.caption(context, color: Bt.ink2, weight: FontWeight.w700)),
+                            ],
+                          ),
+                          const SizedBox(height: 3),
+                          Text(_fmtRange(gr.start, gr.end), style: BtText.caption(context, color: Bt.ink3).copyWith(fontSize: 11.5)),
+                          const SizedBox(height: 4),
+                          Row(
+                            children: [
+                              Expanded(child: Text('Bud ${formatCurrency(gr.bud)}', style: BtText.caption(context, color: Bt.ink2, weight: FontWeight.w600).copyWith(fontSize: 11.5))),
+                              Expanded(child: Text('Spent ${formatCurrency(gr.spent)}', style: BtText.caption(context, color: Bt.ink2, weight: FontWeight.w600).copyWith(fontSize: 11.5))),
+                              Expanded(
+                                child: Text(
+                                  'Var ${formatCurrency(gVar)}',
+                                  textAlign: TextAlign.end,
+                                  style: BtText.caption(context, color: gVar < 0 ? Bt.red : Bt.green, weight: FontWeight.w700).copyWith(fontSize: 11.5),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  if (isStandalone && standaloneOpen)
+                    for (final a in standalonePhase.activities) actTile(a, 18)
+                  else if (!isStandalone)
+                    for (final s in g.subs) ...[
+                      Builder(builder: (_) {
+                        final sr = roll(s.phase.activities);
+                        final sVar = sr.bud - sr.spent;
+                        final isOpen = _openIds.contains(s.phase.id);
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            InkWell(
+                              onTap: () => setState(() {
+                                if (!_openIds.add(s.phase.id)) _openIds.remove(s.phase.id);
+                              }),
+                              child: Container(
+                                padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
+                                decoration: const BoxDecoration(
+                                  color: Bt.ground,
+                                  border: Border(top: BorderSide(color: Bt.line)),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        Icon(isOpen ? Icons.keyboard_arrow_down_rounded : Icons.keyboard_arrow_right_rounded, size: 17, color: Bt.ink2),
+                                        const SizedBox(width: 4),
+                                        Expanded(child: Text(s.sub, style: BtText.subhead(context, weight: FontWeight.w600, color: Bt.ink).copyWith(fontSize: 13.5))),
+                                        Text('${sr.done}/${sr.count} Â· ${sr.pct.round()}%', style: BtText.caption(context, color: Bt.ink2, weight: FontWeight.w600)),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Row(
+                                      children: [
+                                        Expanded(child: Text('Bud ${formatCurrency(sr.bud)}', style: BtText.caption(context, color: Bt.ink3).copyWith(fontSize: 11.5))),
+                                        Expanded(child: Text('Spent ${formatCurrency(sr.spent)}', style: BtText.caption(context, color: Bt.ink3).copyWith(fontSize: 11.5))),
+                                        Expanded(
+                                          child: Text(
+                                            'Var ${formatCurrency(sVar)}',
+                                            textAlign: TextAlign.end,
+                                            style: BtText.caption(context, color: sVar < 0 ? Bt.red : Bt.green, weight: FontWeight.w600).copyWith(fontSize: 11.5),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            if (isOpen)
+                              for (final a in s.phase.activities) actTile(a, 28),
+                          ],
+                        );
+                      }),
+                    ],
+                ],
+              ),
+            );
+          }),
+        ],
+        if (unassigned > 0)
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: Bt.ground,
+              borderRadius: BorderRadius.circular(Bt.rTile),
+              border: Border.all(color: Bt.line),
+            ),
+            child: Row(
+              children: [
+                const Expanded(
+                  child: Text('Unassigned / General entries', style: TextStyle(fontSize: 13, fontStyle: FontStyle.italic, color: Bt.ink2)),
+                ),
+                Text(formatCurrency(unassigned), style: BtText.caption(context, color: Bt.ink, weight: FontWeight.w700)),
+              ],
+            ),
+          ),
+      ],
+    );
   }
 }
 class _FinancialSnapshot extends StatelessWidget {

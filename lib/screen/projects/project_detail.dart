@@ -375,6 +375,16 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
           if (RoleManager.canViewReports && RoleManager.canViewProjectBudget) ...[
             const SizedBox(height: 12),
             _InsightsEntryCard(project: project),
+            const SizedBox(height: 10),
+            BtButton(
+              label: 'Project Report',
+              icon: Icons.assessment_outlined,
+              variant: BtButtonVariant.secondary,
+              onPressed: () {
+                context.read<ProjectProvider>().selectProject(project);
+                Navigator.pushNamed(context, '/project-report');
+              },
+            ),
           ],
           // CSV import/export reads and writes activity budget amounts.
           if (RoleManager.canViewProjectBudget) ...[
