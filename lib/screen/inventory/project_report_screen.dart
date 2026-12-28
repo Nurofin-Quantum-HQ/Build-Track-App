@@ -1,4 +1,4 @@
-﻿import 'package:buildtrack_mobile/design/design.dart';
+import 'package:buildtrack_mobile/design/design.dart';
 import 'package:buildtrack_mobile/common/themes/app_colors.dart';
 import 'package:buildtrack_mobile/common/themes/app_theme.dart';
 import 'package:buildtrack_mobile/common/widgets/app_widgets.dart';
@@ -9,6 +9,10 @@ import 'package:provider/provider.dart';
 import 'package:buildtrack_mobile/common/utils/currency_formatter.dart';
 import 'package:buildtrack_mobile/common/utils/phase_display_helper.dart';
 import 'package:buildtrack_mobile/common/utils/phase_allocation_helper.dart';
+import 'package:buildtrack_mobile/services/api_service.dart';
+import 'package:buildtrack_mobile/screen/reports/save_helper_stub.dart'
+    if (dart.library.html) 'package:buildtrack_mobile/screen/reports/save_helper_web.dart'
+    if (dart.library.io) 'package:buildtrack_mobile/screen/reports/save_helper_mobile.dart';
 class ProjectReportScreen extends StatelessWidget {
   const ProjectReportScreen({super.key});
   @override
@@ -59,6 +63,8 @@ class ProjectReportScreen extends StatelessWidget {
                     const SizedBox(height: 14),
                     const BtSectionHeader(title: 'Financial Snapshot'),
                     _FinancialSnapshot(project: project),
+                    const SizedBox(height: 12),
+                    _ExportArchiveButton(project: project),
                     if ((project.selectedPhases ?? const []).isNotEmpty) ...[
                       const SizedBox(height: 14),
                       _PhaseActivityReportSection(project: project, entries: all),
@@ -269,6 +275,52 @@ class _SummaryCard extends StatelessWidget {
       'Dec',
     ];
     return '${d.day} ${m[d.month - 1]} ${d.year}';
+  }
+}
+
+class _ExportArchiveButton extends StatefulWidget {
+  const _ExportArchiveButton({required this.project});
+  final ProjectModel project;
+  @override
+  State<_ExportArchiveButton> createState() => _ExportArchiveButtonState();
+}
+
+class _ExportArchiveButtonState extends State<_ExportArchiveButton> {
+  bool _busy = false;
+
+  Future<void> _download() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      final bytes = await ApiService.downloadProjectArchive(widget.project.id);
+      final safe = widget.project.name
+          .replaceAll(RegExp(r'[^a-zA-Z0-9_-]+'), '_')
+          .replaceAll(RegExp(r'^_+|_+$'), '');
+      final filename = '${safe.isEmpty ? 'Project' : safe}_Complete_Archive.xlsx';
+      await saveAndShareBytes(
+        bytes: bytes,
+        filename: filename,
+        mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        shareText: 'Complete Excel archive for ${widget.project.name}',
+      );
+    } catch (e) {
+      if (mounted) {
+        btToast(context, e.toString().replaceFirst('Exception: ', ''), error: true);
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return BtButton(
+      label: 'Download Full Excel (.xlsx)',
+      icon: Icons.table_view_outlined,
+      variant: BtButtonVariant.secondary,
+      loading: _busy,
+      onPressed: _busy ? null : _download,
+    );
   }
 }
 

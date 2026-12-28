@@ -620,6 +620,45 @@ class ApiService {
       return false;
     }
   }
+  static Future<Uint8List> downloadProjectArchive(String id) async {
+    final token = await AuthService.getToken();
+    final response = await http.get(
+      Uri.parse('$baseUrl/projects/$id/export-archive'),
+      headers: {
+        if (token != null && token.isNotEmpty) 'Authorization': 'Bearer $token',
+      },
+    );
+    if (response.statusCode == 200) {
+      return response.bodyBytes;
+    }
+    String msg = 'Failed to download complete Excel archive (${response.statusCode})';
+    try {
+      final decoded = jsonDecode(response.body);
+      if (decoded is Map && decoded['message'] is String) {
+        msg = decoded['message'] as String;
+      }
+    } catch (_) {}
+    throw Exception(msg);
+  }
+
+  static Future<String?> deleteProjectWithError(String id) async {
+    try {
+      final response = await delete('/projects/$id');
+      if (response.statusCode == 200 || response.statusCode == 204) {
+        return null;
+      }
+      try {
+        final decoded = jsonDecode(response.body);
+        if (decoded is Map && decoded['message'] is String) {
+          return decoded['message'] as String;
+        }
+      } catch (_) {}
+      return 'Failed to delete project (${response.statusCode})';
+    } catch (e) {
+      return 'Network error: $e';
+    }
+  }
+
   static Future<bool> deleteProject(String id) async {
     try {
       final response = await delete('/projects/$id');

@@ -12,3 +12,17 @@ Future<void> saveAndShareCsv({
     ..click();
   html.Url.revokeObjectUrl(url);
 }
+
+Future<void> saveAndShareBytes({
+  required List<int> bytes,
+  required String filename,
+  required String mimeType,
+  required String shareText,
+}) async {
+  final blob = html.Blob([bytes], mimeType);
+  final url = html.Url.createObjectUrlFromBlob(blob);
+  html.AnchorElement(href: url)
+    ..setAttribute('download', filename)
+    ..click();
+  html.Url.revokeObjectUrl(url);
+}

@@ -440,6 +440,11 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
             _DocumentsCard(documents: project.documents!),
             _gap,
           ],
+          if (RoleManager.canDeleteProject || RoleManager.canManageTeam) ...[
+            const BtSectionHeader(title: 'Archive & delete'),
+            _ArchiveDeleteProjectCard(project: project),
+            _gap,
+          ],
         ];
 
     final List<Widget> body;
@@ -3940,6 +3945,253 @@ Future<void> _showAddEntrySheet(
   );
 }
 
+
+class _ArchiveDeleteProjectCard extends StatefulWidget {
+  const _ArchiveDeleteProjectCard({required this.project});
+  final ProjectModel project;
+  @override
+  State<_ArchiveDeleteProjectCard> createState() => _ArchiveDeleteProjectCardState();
+}
+
+class _ArchiveDeleteProjectCardState extends State<_ArchiveDeleteProjectCard> {
+  bool _downloading = false;
+
+  Future<void> _download() async {
+    if (_downloading) return;
+    setState(() => _downloading = true);
+    try {
+      final bytes = await ApiService.downloadProjectArchive(widget.project.id);
+      final safe = widget.project.name
+          .replaceAll(RegExp(r'[^a-zA-Z0-9_-]+'), '_')
+          .replaceAll(RegExp(r'^_+|_+$'), '');
+      await saveAndShareBytes(
+        bytes: bytes,
+        filename: '${safe.isEmpty ? 'Project' : safe}_Complete_Archive.xlsx',
+        mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        shareText: 'Complete Excel archive for ${widget.project.name}',
+      );
+    } catch (e) {
+      if (mounted) btToast(context, e.toString().replaceFirst('Exception: ', ''), error: true);
+    } finally {
+      if (mounted) setState(() => _downloading = false);
+    }
+  }
+
+  Future<void> _openDelete() async {
+    final deleted = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Bt.ground,
+      barrierColor: Bt.scrim,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(Bt.rSheet)),
+      ),
+      builder: (_) => _DeleteProjectSheet(project: widget.project),
+    );
+    if (deleted == true && mounted) {
+      final provider = context.read<ProjectProvider>();
+      await provider.load();
+      if (!mounted) return;
+      btToast(context, 'Project deleted. Financial records remain archived in Reports.');
+      Navigator.of(context).popUntil((r) => r.isFirst);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Bt.card,
+        borderRadius: BorderRadius.circular(Bt.rCard),
+        border: Border.all(color: Bt.red.withValues(alpha: 0.3)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'Export a complete multi-sheet Excel archive (BOQ, Timeline, Transactions, Cashflow, Splits, Tasks, Updates & Inventory). Deletion unlocks only after the project is marked Completed and the archive is downloaded.',
+            style: BtText.caption(context, color: Bt.ink2),
+          ),
+          const SizedBox(height: 12),
+          BtButton(
+            label: 'Download Full Excel (.xlsx)',
+            icon: Icons.table_view_outlined,
+            variant: BtButtonVariant.secondary,
+            loading: _downloading,
+            onPressed: _downloading ? null : _download,
+          ),
+          const SizedBox(height: 8),
+          BtButton(
+            label: 'Delete Project',
+            icon: Icons.delete_outline_rounded,
+            variant: BtButtonVariant.destructive,
+            small: true,
+            onPressed: _openDelete,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DeleteProjectSheet extends StatefulWidget {
+  const _DeleteProjectSheet({required this.project});
+  final ProjectModel project;
+  @override
+  State<_DeleteProjectSheet> createState() => _DeleteProjectSheetState();
+}
+
+class _DeleteProjectSheetState extends State<_DeleteProjectSheet> {
+  final _ctrl = TextEditingController();
+  bool _downloaded = false;
+  bool _downloading = false;
+  bool _deleting = false;
+  String? _error;
+
+  bool get _isCompleted =>
+      (widget.project.projectStatus ?? '').trim().toLowerCase() == 'completed';
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _download() async {
+    if (_downloading) return;
+    setState(() {
+      _downloading = true;
+      _error = null;
+    });
+    try {
+      final bytes = await ApiService.downloadProjectArchive(widget.project.id);
+      final safe = widget.project.name
+          .replaceAll(RegExp(r'[^a-zA-Z0-9_-]+'), '_')
+          .replaceAll(RegExp(r'^_+|_+$'), '');
+      await saveAndShareBytes(
+        bytes: bytes,
+        filename: '${safe.isEmpty ? 'Project' : safe}_Complete_Archive.xlsx',
+        mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        shareText: 'Complete Excel archive for ${widget.project.name}',
+      );
+      if (mounted) setState(() => _downloaded = true);
+    } catch (e) {
+      if (mounted) {
+        setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+      }
+    } finally {
+      if (mounted) setState(() => _downloading = false);
+    }
+  }
+
+  Future<void> _confirmDelete() async {
+    if (!_isCompleted || !_downloaded || _deleting) return;
+    if (_ctrl.text.trim() != widget.project.name.trim()) {
+      setState(() => _error = 'Type the exact project name to confirm.');
+      return;
+    }
+    setState(() {
+      _deleting = true;
+      _error = null;
+    });
+    final err = await ApiService.deleteProjectWithError(widget.project.id);
+    if (!mounted) return;
+    if (err == null) {
+      Navigator.pop(context, true);
+    } else {
+      setState(() {
+        _deleting = false;
+        _error = err;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final nameMatch = _ctrl.text.trim() == widget.project.name.trim();
+    return Padding(
+      padding: EdgeInsets.only(
+        left: 20,
+        right: 20,
+        top: 10,
+        bottom: MediaQuery.of(context).viewInsets.bottom + MediaQuery.of(context).padding.bottom + 18,
+      ),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                width: 38,
+                height: 5,
+                decoration: BoxDecoration(color: Bt.ink.withValues(alpha: .14), borderRadius: BorderRadius.circular(3)),
+              ),
+            ),
+            const SizedBox(height: 14),
+            Text('DELETE PROJECT', style: BtText.mono(context, size: 11, color: Bt.red)),
+            const SizedBox(height: 4),
+            Text(widget.project.name, style: BtText.d3(context)),
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: _isCompleted ? Bt.fill : Bt.amber.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(Bt.rTile),
+              ),
+              child: Text(
+                _isCompleted
+                    ? 'Removes this project from active Projects. Linked transactions, tasks, updates, and inventory stay safely archived in Reports.'
+                    : 'Only Completed projects can be deleted. Mark this project Completed first in Edit Project. You can still download the complete Excel archive now.',
+                style: BtText.caption(context, color: Bt.ink),
+              ),
+            ),
+            const SizedBox(height: 14),
+            BtButton(
+              label: _downloaded ? 'Re-download Full Excel (.xlsx)' : '1. Download Full Excel (.xlsx)',
+              icon: _downloaded ? Icons.check_circle_outline : Icons.table_view_outlined,
+              variant: BtButtonVariant.secondary,
+              loading: _downloading,
+              onPressed: _downloading ? null : _download,
+            ),
+            if (_isCompleted) ...[
+              const SizedBox(height: 14),
+              BtField(
+                label: '2. Type "${widget.project.name}" to confirm',
+                child: TextField(
+                  controller: _ctrl,
+                  enabled: _downloaded && !_deleting,
+                  onChanged: (_) => setState(() => _error = null),
+                  decoration: InputDecoration(hintText: widget.project.name),
+                ),
+              ),
+            ],
+            if (_error != null) ...[
+              const SizedBox(height: 10),
+              Text(_error!, style: BtText.caption(context, color: Bt.red, weight: FontWeight.w600)),
+            ],
+            const SizedBox(height: 18),
+            if (_isCompleted)
+              BtButton(
+                label: 'Delete Project',
+                icon: Icons.delete_outline_rounded,
+                variant: BtButtonVariant.destructive,
+                loading: _deleting,
+                onPressed: (!_downloaded || !nameMatch || _deleting) ? null : _confirmDelete,
+              )
+            else
+              BtButton(
+                label: 'Close',
+                variant: BtButtonVariant.secondary,
+                onPressed: () => Navigator.pop(context, false),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
 
 Future<void> _showAddSubPhaseSheet(
   BuildContext context, {
