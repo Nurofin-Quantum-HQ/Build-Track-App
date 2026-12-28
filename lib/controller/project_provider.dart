@@ -1577,6 +1577,51 @@ class ProjectProvider extends ChangeNotifier {
     return _persistSelectedPhases(projectId, phases);
   }
 
+  Future<bool> updateTimelineActivity(
+    String projectId,
+    String phaseId,
+    String activityId, {
+    String? plannedStart,
+    String? plannedEnd,
+    required int percent,
+    String? notes,
+    List<String>? photos,
+    bool updateDates = true,
+  }) async {
+    final projectIndex = _projects.indexWhere((p) => p.id == projectId);
+    if (projectIndex == -1) return false;
+    final phases = List<ProjectPhase>.from(_projects[projectIndex].selectedPhases ?? []);
+    final pIdx = phases.indexWhere((ph) => ph.id == phaseId);
+    if (pIdx == -1) return false;
+    final ph = phases[pIdx];
+    final aIdx = ph.activities.indexWhere((a) => a.id == activityId);
+    if (aIdx == -1) return false;
+    final clamped = percent.clamp(0, 100);
+    final done = clamped == 100;
+    final current = ph.activities[aIdx];
+    final cleanedPhotos = photos
+        ?.where((u) => u.trim().isNotEmpty)
+        .take(10)
+        .toList();
+    final updatedAct = current.copyWith(
+      plannedStart: updateDates ? (plannedStart ?? '') : current.plannedStart,
+      plannedEnd: updateDates ? (plannedEnd ?? '') : current.plannedEnd,
+      percent: clamped.toDouble(),
+      completed: done,
+      completedAt: done ? (current.completedAt ?? DateTime.now()) : null,
+      clearCompletedAt: !done,
+      notes: notes ?? current.notes,
+      photos: cleanedPhotos,
+      photo: cleanedPhotos != null ? (cleanedPhotos.isNotEmpty ? cleanedPhotos.first : null) : current.photo,
+      clearPhoto: cleanedPhotos != null && cleanedPhotos.isEmpty,
+      clearPhotos: cleanedPhotos != null && cleanedPhotos.isEmpty,
+    );
+    final nextActs = List<ProjectActivity>.from(ph.activities);
+    nextActs[aIdx] = updatedAct;
+    phases[pIdx] = ph.copyWith(activities: nextActs);
+    return _persistSelectedPhases(projectId, phases);
+  }
+
   Future<bool> deleteActivity(
     String projectId,
     String phaseId,

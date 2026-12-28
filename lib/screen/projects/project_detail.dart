@@ -17,6 +17,7 @@ import 'package:buildtrack_mobile/common/widgets/record_payment_sheet.dart';
 import 'package:buildtrack_mobile/services/api_service.dart';
 import 'package:buildtrack_mobile/services/task_service.dart';
 import 'package:buildtrack_mobile/screen/projects/edit_project.dart';
+import 'package:buildtrack_mobile/screen/projects/project_timeline_tab.dart';
 import 'package:buildtrack_mobile/screen/project_insights/project_insights_screen.dart';
 import 'package:buildtrack_mobile/screen/projects/doc_viewer_stub.dart'
     if (dart.library.html) 'package:buildtrack_mobile/screen/projects/doc_viewer_web.dart'
@@ -56,7 +57,7 @@ class ProjectDetailScreen extends StatefulWidget {
   @override
   State<ProjectDetailScreen> createState() => _ProjectDetailScreenState();
 }
-enum _DetailTab { overview, phases, money, details }
+enum _DetailTab { overview, phases, timeline, money, details }
 
 class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
   // Phases start folded (as in the original) except the one being worked on,
@@ -439,6 +440,15 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
       case _DetailTab.phases:
         body = phases();
         break;
+      case _DetailTab.timeline:
+        body = [
+          ProjectTimelineTab(
+            project: project,
+            canEdit: canEditTracker,
+            canUpdateProgress: canEditTracker || RoleManager.canSubmitProjectUpdate || _hasMyTask,
+          ),
+        ];
+        break;
       case _DetailTab.money:
         body = money();
         break;
@@ -710,6 +720,7 @@ class _HeroTabs extends StatelessWidget {
   static const _labels = {
     _DetailTab.overview: 'Overview',
     _DetailTab.phases: 'Phases',
+    _DetailTab.timeline: 'Timeline',
     _DetailTab.money: 'Money',
     _DetailTab.details: 'Details',
   };
@@ -735,8 +746,8 @@ class _HeroTabs extends StatelessWidget {
                       children: [
                         AnimatedDefaultTextStyle(
                           duration: Bt.fast,
-                          style: BtText.subhead(context, weight: FontWeight.w500, color: e.key == value ? Bt.bone : Bt.onNoir3).copyWith(fontSize: 15),
-                          child: Text(e.value, maxLines: 1),
+                          style: BtText.subhead(context, weight: FontWeight.w500, color: e.key == value ? Bt.bone : Bt.onNoir3).copyWith(fontSize: 13.5),
+                          child: FittedBox(fit: BoxFit.scaleDown, child: Text(e.value, maxLines: 1)),
                         ),
                         Positioned(
                           left: 6,
