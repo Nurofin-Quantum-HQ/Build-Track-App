@@ -26,6 +26,31 @@ import 'package:csv/csv.dart';
 import 'package:buildtrack_mobile/screen/reports/save_helper_stub.dart'
     if (dart.library.html) 'package:buildtrack_mobile/screen/reports/save_helper_web.dart'
     if (dart.library.io) 'package:buildtrack_mobile/screen/reports/save_helper_mobile.dart';
+String _fmtActivityQtyUnit(double? qty, String? unit) {
+  final hasQty = qty != null && qty > 0;
+  final u = (unit ?? '').trim();
+  if (!hasQty && u.isEmpty) return '';
+  if (!hasQty) return u;
+  final intPart = qty.truncate();
+  final raw = qty == intPart
+      ? '$intPart'
+      : qty.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
+  final parts = raw.split('.');
+  final whole = parts[0];
+  String grouped = whole;
+  if (whole.length > 3) {
+    final last3 = whole.substring(whole.length - 3);
+    final rest = whole.substring(0, whole.length - 3);
+    final restGrouped = rest.replaceAllMapped(
+      RegExp(r'(\d)(?=(\d{2})+$)'),
+      (m) => '${m[1]},',
+    );
+    grouped = '$restGrouped,$last3';
+  }
+  final numStr = parts.length > 1 ? '$grouped.${parts[1]}' : grouped;
+  return u.isNotEmpty ? '$numStr $u' : numStr;
+}
+
 class ProjectDetailScreen extends StatefulWidget {
   const ProjectDetailScreen({super.key});
   @override
@@ -1436,6 +1461,15 @@ class _TrackerActivityRowState extends State<_TrackerActivityRow> {
                             overflow: TextOverflow.ellipsis,
                             style: BtText.caption(context, color: done ? Bt.green : Bt.amber, weight: FontWeight.w500),
                           ),
+                          if (_fmtActivityQtyUnit(widget.activity.qty, widget.activity.unit).isNotEmpty) ...[
+                            const SizedBox(height: 2),
+                            Text(
+                              _fmtActivityQtyUnit(widget.activity.qty, widget.activity.unit),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: BtText.num(BtText.caption(context, color: Bt.ink3, weight: FontWeight.w600)),
+                            ),
+                          ],
                           const SizedBox(height: 8),
                           Wrap(
                             spacing: 8,
@@ -3143,7 +3177,7 @@ class _CsvImportExportCardState extends State<_CsvImportExportCard> {
           final double labAmt = act.budgetLabour ?? 0.0;
           final double eqAmt = act.budgetEquipment ?? 0.0;
           final double totAmt = matAmt + labAmt + eqAmt;
-          final double qty = act.qty ?? 1.0;
+          final double qty = act.qty ?? 0.0;
           final String unit = act.unit ?? '';
           final double matRate = act.materialRate ?? 0.0;
           final double labRate = act.labourRate ?? 0.0;
@@ -3173,7 +3207,7 @@ class _CsvImportExportCardState extends State<_CsvImportExportCard> {
           final double labAmt = act.budgetLabour ?? 0.0;
           final double eqAmt = act.budgetEquipment ?? 0.0;
           final double totAmt = matAmt + labAmt + eqAmt;
-          final double qty = act.qty ?? 1.0;
+          final double qty = act.qty ?? 0.0;
           final String unit = act.unit ?? '';
           final double matRate = act.materialRate ?? 0.0;
           final double labRate = act.labourRate ?? 0.0;
@@ -3243,6 +3277,7 @@ class _CsvImportExportCardState extends State<_CsvImportExportCard> {
       final particularIdx = headers.indexOf('particular');
       int qtyIdx = headers.indexOf('total_qty');
       if (qtyIdx == -1) qtyIdx = headers.indexOf('qty');
+      final unitIdx = headers.indexOf('unit');
       final matRateIdx = headers.indexOf('material_rate');
       int matAmtIdx = headers.indexOf('budget_material_amount');
       if (matAmtIdx == -1) matAmtIdx = headers.indexOf('material_amount');
@@ -3301,6 +3336,9 @@ class _CsvImportExportCardState extends State<_CsvImportExportCard> {
         final double? qty = qtyIdx != -1 && qtyIdx < row.length
             ? parseVal(row[qtyIdx])
             : null;
+        final String unit = unitIdx != -1 && unitIdx < row.length
+            ? row[unitIdx].toString().trim()
+            : '';
         final double? matRate = matRateIdx != -1 && matRateIdx < row.length
             ? parseVal(row[matRateIdx])
             : null;
@@ -3353,6 +3391,7 @@ class _CsvImportExportCardState extends State<_CsvImportExportCard> {
             budgetLabour: labAmt ?? currentAct.budgetLabour,
             budgetEquipment: eqAmt ?? currentAct.budgetEquipment,
             qty: qty ?? currentAct.qty,
+            unit: unit.isNotEmpty ? unit : currentAct.unit,
             materialRate: matRate ?? currentAct.materialRate,
             labourRate: labRate ?? currentAct.labourRate,
             equipmentRate: eqRate ?? currentAct.equipmentRate,
@@ -3367,6 +3406,7 @@ class _CsvImportExportCardState extends State<_CsvImportExportCard> {
             budgetLabour: labAmt ?? 0.0,
             budgetEquipment: eqAmt ?? 0.0,
             qty: qty,
+            unit: unit.isNotEmpty ? unit : null,
             materialRate: matRate,
             labourRate: labRate,
             equipmentRate: eqRate,
@@ -4035,6 +4075,8 @@ class _DraftPhaseAct {
   _DraftPhaseAct({
     required this.base,
     required this.nameCtrl,
+    required this.qtyCtrl,
+    required this.unitCtrl,
     required this.matCtrl,
     required this.labCtrl,
     required this.equCtrl,
@@ -4042,6 +4084,8 @@ class _DraftPhaseAct {
   });
   final ProjectActivity base;
   final TextEditingController nameCtrl;
+  final TextEditingController qtyCtrl;
+  final TextEditingController unitCtrl;
   final TextEditingController matCtrl;
   final TextEditingController labCtrl;
   final TextEditingController equCtrl;
@@ -4049,6 +4093,8 @@ class _DraftPhaseAct {
 
   void dispose() {
     nameCtrl.dispose();
+    qtyCtrl.dispose();
+    unitCtrl.dispose();
     matCtrl.dispose();
     labCtrl.dispose();
     equCtrl.dispose();
@@ -4081,6 +4127,8 @@ class _EditPhaseSheetState extends State<_EditPhaseSheet> {
         _DraftPhaseAct(
           base: a,
           nameCtrl: TextEditingController(text: a.name),
+          qtyCtrl: TextEditingController(text: _fmtBud(a.qty)),
+          unitCtrl: TextEditingController(text: a.unit ?? ''),
           matCtrl: TextEditingController(text: _fmtBud(a.budgetMaterial)),
           labCtrl: TextEditingController(text: _fmtBud(a.budgetLabour)),
           equCtrl: TextEditingController(text: _fmtBud(a.budgetEquipment)),
@@ -4130,6 +4178,8 @@ class _EditPhaseSheetState extends State<_EditPhaseSheet> {
     final d = _DraftPhaseAct(
       base: newBase,
       nameCtrl: TextEditingController(text: trimmed),
+      qtyCtrl: TextEditingController(),
+      unitCtrl: TextEditingController(),
       matCtrl: TextEditingController(),
       labCtrl: TextEditingController(),
       equCtrl: TextEditingController(),
@@ -4173,6 +4223,8 @@ class _EditPhaseSheetState extends State<_EditPhaseSheet> {
           completed: d.completed,
           completedAt: d.completed ? (d.base.completedAt ?? DateTime.now()) : null,
           clearCompletedAt: !d.completed,
+          qty: double.tryParse(d.qtyCtrl.text.trim()) ?? 0.0,
+          unit: d.unitCtrl.text.trim(),
           budgetMaterial: double.tryParse(d.matCtrl.text) ?? 0.0,
           budgetLabour: double.tryParse(d.labCtrl.text) ?? 0.0,
           budgetEquipment: double.tryParse(d.equCtrl.text) ?? 0.0,
@@ -4340,6 +4392,33 @@ class _EditPhaseSheetState extends State<_EditPhaseSheet> {
                                 final removed = _acts.removeAt(idx);
                                 removed.dispose();
                               }),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: TextField(
+                                controller: d.qtyCtrl,
+                                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                                decoration: const InputDecoration(
+                                  isDense: true,
+                                  labelText: 'Qty',
+                                  hintText: '0',
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: TextField(
+                                controller: d.unitCtrl,
+                                decoration: const InputDecoration(
+                                  isDense: true,
+                                  labelText: 'Unit',
+                                  hintText: 'Cft, Sqft',
+                                ),
+                              ),
                             ),
                           ],
                         ),
@@ -4623,6 +4702,8 @@ class _EditActivitySheet extends StatefulWidget {
 class _EditActivitySheetState extends State<_EditActivitySheet> {
   late final TextEditingController _nameCtrl;
   late final TextEditingController _notesCtrl;
+  late final TextEditingController _qtyCtrl;
+  late final TextEditingController _unitCtrl;
   late final TextEditingController _matCtrl;
   late final TextEditingController _labCtrl;
   late final TextEditingController _equCtrl;
@@ -4646,6 +4727,8 @@ class _EditActivitySheetState extends State<_EditActivitySheet> {
     super.initState();
     _nameCtrl = TextEditingController(text: widget.activity.name);
     _notesCtrl = TextEditingController(text: widget.activity.notes ?? '');
+    _qtyCtrl = TextEditingController(text: _fmtBud(widget.activity.qty));
+    _unitCtrl = TextEditingController(text: widget.activity.unit ?? '');
     _matCtrl = TextEditingController(text: _fmtBud(widget.activity.budgetMaterial));
     _labCtrl = TextEditingController(text: _fmtBud(widget.activity.budgetLabour));
     _equCtrl = TextEditingController(text: _fmtBud(widget.activity.budgetEquipment));
@@ -4669,6 +4752,8 @@ class _EditActivitySheetState extends State<_EditActivitySheet> {
     }
     _nameCtrl.dispose();
     _notesCtrl.dispose();
+    _qtyCtrl.dispose();
+    _unitCtrl.dispose();
     _matCtrl.dispose();
     _labCtrl.dispose();
     _equCtrl.dispose();
@@ -4713,6 +4798,8 @@ class _EditActivitySheetState extends State<_EditActivitySheet> {
       completed: _completed,
       completedAt: _completed ? (_completedAt ?? DateTime.now()) : null,
       notes: _notesCtrl.text,
+      qty: double.tryParse(_qtyCtrl.text.trim()) ?? 0.0,
+      unit: _unitCtrl.text.trim(),
       budgetMaterial: double.tryParse(_matCtrl.text) ?? 0.0,
       budgetLabour: double.tryParse(_labCtrl.text) ?? 0.0,
       budgetEquipment: double.tryParse(_equCtrl.text) ?? 0.0,
@@ -4875,6 +4962,31 @@ class _EditActivitySheetState extends State<_EditActivitySheet> {
                 maxLines: 3,
                 decoration: const InputDecoration(hintText: 'Add completion notes or remarks...'),
               ),
+            ),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(
+                  child: BtField(
+                    label: 'Quantity',
+                    child: TextField(
+                      controller: _qtyCtrl,
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      decoration: const InputDecoration(hintText: 'e.g. 1200'),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: BtField(
+                    label: 'Unit',
+                    child: TextField(
+                      controller: _unitCtrl,
+                      decoration: const InputDecoration(hintText: 'Cft, Sqft, Nos'),
+                    ),
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: 14),
             BtField(
