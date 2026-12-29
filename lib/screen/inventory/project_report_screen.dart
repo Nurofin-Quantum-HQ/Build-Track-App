@@ -520,11 +520,36 @@ class _PhaseActivityReportSectionState extends State<_PhaseActivityReportSection
                       spacing: 8,
                       runSpacing: 2,
                       children: [
-                        Text(_fmtRange(_dayNum(a.plannedStart), _dayNum(a.plannedEnd)), style: BtText.caption(context, color: Bt.ink3).copyWith(fontSize: 11.5)),
+                        Text('Plan: ${_fmtRange(_dayNum(a.plannedStart), _dayNum(a.plannedEnd))}', style: BtText.caption(context, color: Bt.ink3).copyWith(fontSize: 11.5)),
+                        if ((a.actualStart ?? '').trim().isNotEmpty || (a.actualEnd ?? '').trim().isNotEmpty)
+                          Builder(builder: (_) {
+                            final asd = _dayNum(a.actualStart) ?? _dayNum(a.plannedStart) ?? _dayNum(a.actualEnd);
+                            final aed = _dayNum(a.actualEnd) ?? asd;
+                            final pe = _dayNum(a.plannedEnd);
+                            final diff = (pe != null && _dayNum(a.actualEnd) != null) ? (_dayNum(a.actualEnd)! - pe) : null;
+                            final tag = diff == null ? '' : (diff > 0 ? ' (+${diff}d late)' : (diff < 0 ? ' (${diff.abs()}d early)' : ' (On time)'));
+                            return Text(
+                              'Actual: ${_fmtRange(asd, aed)}$tag',
+                              style: BtText.caption(
+                                context,
+                                color: (diff != null && diff > 0) ? const Color(0xFFBE2A30) : const Color(0xFF1E293B),
+                                weight: FontWeight.w600,
+                              ).copyWith(fontSize: 11.5),
+                            );
+                          }),
                         if (qStr.isNotEmpty) Text(qStr, style: BtText.caption(context, color: Bt.ink2, weight: FontWeight.w600).copyWith(fontSize: 11.5)),
                         if (pCount > 0) Text('$pCount photo${pCount == 1 ? '' : 's'}', style: BtText.caption(context, color: Bt.ink2).copyWith(fontSize: 11.5)),
                       ],
                     ),
+                    if ((a.delayReason ?? '').trim().isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        'Reason: ${a.delayReason!.trim()}',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: BtText.caption(context, color: const Color(0xFFBE2A30)).copyWith(fontSize: 11.5),
+                      ),
+                    ],
                     const SizedBox(height: 4),
                     Row(
                       children: [
