@@ -1583,6 +1583,10 @@ class ProjectProvider extends ChangeNotifier {
     String activityId, {
     String? plannedStart,
     String? plannedEnd,
+    String? actualStart,
+    String? actualEnd,
+    String? delayReason,
+    List<Map<String, dynamic>>? dateHistory,
     required int percent,
     String? notes,
     List<String>? photos,
@@ -1603,9 +1607,17 @@ class ProjectProvider extends ChangeNotifier {
         ?.where((u) => u.trim().isNotEmpty)
         .take(10)
         .toList();
+    final trimmedAs = (actualStart ?? '').trim();
+    final trimmedAe = (actualEnd ?? '').trim();
     final updatedAct = current.copyWith(
       plannedStart: updateDates ? (plannedStart ?? '') : current.plannedStart,
       plannedEnd: updateDates ? (plannedEnd ?? '') : current.plannedEnd,
+      actualStart: trimmedAs.isNotEmpty ? trimmedAs : null,
+      actualEnd: trimmedAe.isNotEmpty ? trimmedAe : null,
+      clearActualStart: actualStart != null && trimmedAs.isEmpty,
+      clearActualEnd: actualEnd != null && trimmedAe.isEmpty,
+      delayReason: delayReason ?? current.delayReason,
+      dateHistory: dateHistory ?? current.dateHistory,
       percent: clamped.toDouble(),
       completed: done,
       completedAt: done ? (current.completedAt ?? DateTime.now()) : null,

@@ -393,6 +393,10 @@ class ProjectActivity {
   final String? unit;
   final String? plannedStart;
   final String? plannedEnd;
+  final String? actualStart;
+  final String? actualEnd;
+  final String? delayReason;
+  final List<Map<String, dynamic>>? dateHistory;
   final double? percent;
   final double? materialRate;
   final double? materialAmount;
@@ -418,6 +422,10 @@ class ProjectActivity {
     this.unit,
     this.plannedStart,
     this.plannedEnd,
+    this.actualStart,
+    this.actualEnd,
+    this.delayReason,
+    this.dateHistory,
     this.percent,
     this.materialRate,
     this.materialAmount,
@@ -450,6 +458,12 @@ class ProjectActivity {
     String? unit,
     String? plannedStart,
     String? plannedEnd,
+    String? actualStart,
+    String? actualEnd,
+    bool clearActualStart = false,
+    bool clearActualEnd = false,
+    String? delayReason,
+    List<Map<String, dynamic>>? dateHistory,
     double? percent,
     double? materialRate,
     double? materialAmount,
@@ -476,6 +490,10 @@ class ProjectActivity {
       unit: unit ?? this.unit,
       plannedStart: plannedStart ?? this.plannedStart,
       plannedEnd: plannedEnd ?? this.plannedEnd,
+      actualStart: clearActualStart ? null : (actualStart ?? this.actualStart),
+      actualEnd: clearActualEnd ? null : (actualEnd ?? this.actualEnd),
+      delayReason: delayReason ?? this.delayReason,
+      dateHistory: dateHistory ?? this.dateHistory,
       percent: percent ?? this.percent,
       materialRate: materialRate ?? this.materialRate,
       materialAmount: materialAmount ?? this.materialAmount,
@@ -506,6 +524,10 @@ class ProjectActivity {
     if (unit != null) 'unit': unit,
     if (plannedStart != null) 'plannedStart': plannedStart,
     if (plannedEnd != null) 'plannedEnd': plannedEnd,
+    'actualStart': actualStart,
+    'actualEnd': actualEnd,
+    if (delayReason != null) 'delayReason': delayReason,
+    if (dateHistory != null) 'dateHistory': dateHistory,
     if (percent != null) 'percent': completed ? 100 : ((percent! >= 100) ? 0 : percent),
     if (materialRate != null) 'materialRate': materialRate,
     if (materialAmount != null) 'materialAmount': materialAmount,
@@ -556,6 +578,13 @@ class ProjectActivity {
       unit: j['unit']?.toString(),
       plannedStart: j['plannedStart']?.toString(),
       plannedEnd: j['plannedEnd']?.toString(),
+      actualStart: j['actualStart']?.toString(),
+      actualEnd: j['actualEnd']?.toString(),
+      delayReason: j['delayReason']?.toString(),
+      dateHistory: (j['dateHistory'] as List?)
+          ?.whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList(),
       percent: (j['percent'] as num?)?.toDouble(),
       materialRate: (j['materialRate'] as num?)?.toDouble(),
       materialAmount: (j['materialAmount'] as num?)?.toDouble(),

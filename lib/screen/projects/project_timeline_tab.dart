@@ -18,6 +18,47 @@ const List<Color> _kPhaseColours = [
   Color(0xFFA83279),
   Color(0xFF7A6A00),
 ];
+const Color _kActualColour = Color(0xFF1E293B);
+const Color _kLateColour = Color(0xFFBE2A30);
+const Map<String, String> _kFieldLabels = {
+  'plannedStart': 'Planned start',
+  'plannedEnd': 'Planned finish',
+  'actualStart': 'Actual start',
+  'actualEnd': 'Actual finish',
+};
+
+String _fmtDelay(int? d) {
+  if (d == null) return '';
+  if (d > 0) return '+${d}d late';
+  if (d < 0) return '${d.abs()}d early';
+  return 'On time';
+}
+
+({int start, int end, bool running})? _actualRangeOf(ProjectActivity a, int day) {
+  final asDay = _dayNum(a.actualStart);
+  final aeDay = _dayNum(a.actualEnd);
+  if (asDay == null && aeDay == null) return null;
+  final ps = _dayNum(a.plannedStart);
+  if (asDay != null && aeDay != null) {
+    return aeDay >= asDay ? (start: asDay, end: aeDay, running: false) : null;
+  }
+  if (aeDay != null) {
+    final start = ps != null && ps <= aeDay ? ps : aeDay;
+    return (start: start, end: aeDay, running: false);
+  }
+  final end = a.completed ? asDay! : (day > asDay! ? day : asDay);
+  return (start: asDay, end: end, running: !a.completed && day > asDay);
+}
+
+int? _delayDays(ProjectActivity a, int day) {
+  final pe = _dayNum(a.plannedEnd);
+  if (pe == null) return null;
+  final ae = _dayNum(a.actualEnd);
+  if (ae != null) return ae - pe;
+  if (!a.completed && day > pe) return day - pe;
+  return null;
+}
+
 const List<String> _kMonths = [
   'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
   'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
@@ -107,6 +148,10 @@ class _Summary {
     required this.count,
     required this.start,
     required this.end,
+    required this.actualStart,
+    required this.actualEnd,
+    required this.chartStart,
+    required this.chartEnd,
     required this.budget,
     required this.actual,
     required this.planned,
@@ -117,6 +162,10 @@ class _Summary {
   final int count;
   final int? start;
   final int? end;
+  final int? actualStart;
+  final int? actualEnd;
+  final int? chartStart;
+  final int? chartEnd;
   final double budget;
   final double actual;
   final double planned;
@@ -126,7 +175,7 @@ class _Summary {
 }
 
 _Summary _summarise(List<ProjectActivity> list, int day) {
-  int? start, end;
+  int? start, end, actualStart, actualEnd;
   double budget = 0, actual = 0, planned = 0;
   int late = 0, done = 0, undated = 0;
   for (final a in list) {
@@ -134,6 +183,11 @@ _Summary _summarise(List<ProjectActivity> list, int day) {
     final e = _dayNum(a.plannedEnd);
     if (s != null && (start == null || s < start)) start = s;
     if (e != null && (end == null || e > end)) end = e;
+    final ar = _actualRangeOf(a, day);
+    if (ar != null) {
+      if (actualStart == null || ar.start < actualStart) actualStart = ar.start;
+      if (actualEnd == null || ar.end > actualEnd) actualEnd = ar.end;
+    }
     final b = _budgetOf(a);
     budget += b;
     actual += (b * _percentOf(a)) / 100.0;
@@ -143,10 +197,20 @@ _Summary _summarise(List<ProjectActivity> list, int day) {
     if (st == _ActState.done) done++;
     if (st == _ActState.undated) undated++;
   }
+  final chartStart = start != null && actualStart != null
+      ? (start < actualStart ? start : actualStart)
+      : (start ?? actualStart);
+  final chartEnd = end != null && actualEnd != null
+      ? (end > actualEnd ? end : actualEnd)
+      : (end ?? actualEnd);
   return _Summary(
     count: list.length,
     start: start,
     end: end,
+    actualStart: actualStart,
+    actualEnd: actualEnd,
+    chartStart: chartStart,
+    chartEnd: chartEnd,
     budget: budget,
     actual: budget > 0 ? (actual / budget) * 100.0 : 0.0,
     planned: budget > 0 ? (planned / budget) * 100.0 : 0.0,
@@ -355,8 +419,8 @@ class _ProjectTimelineTabState extends State<ProjectTimelineTab> {
 
     final groups = _groupPhases(phases);
     final total = _summarise(all, _day);
-    final from = (total.start ?? _day) - 3;
-    final to = ((total.end ?? _day) + 4) < from + 30 ? from + 30 : (total.end ?? _day) + 4;
+    final from = (total.chartStart ?? _day) - 3;
+    final to = ((total.chartEnd ?? _day) + 4) < from + 30 ? from + 30 : (total.chartEnd ?? _day) + 4;
     final gap = total.actual - total.planned;
     final gapText = gap.abs() < 1 ? 'On plan' : '${_fmtPct(gap.abs())} ${gap < 0 ? 'behind' : 'ahead'}';
     final allOpen = phases.isNotEmpty && phases.every((p) => _openSubs.contains(p.id));
@@ -475,6 +539,17 @@ class _ProjectTimelineTabState extends State<ProjectTimelineTab> {
               ),
           ],
         ),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 12,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            _LegendDot(color: _kPhaseColours[0], label: 'Planned'),
+            const _LegendDot(color: _kActualColour, label: 'Actual work'),
+            const _LegendDot(color: _kLateColour, label: 'Past planned finish'),
+          ],
+        ),
         const SizedBox(height: 10),
 
         // ── TIMELINE GROUPS ──
@@ -557,7 +632,18 @@ class _ProjectTimelineTabState extends State<ProjectTimelineTab> {
                   ],
                 ),
                 const SizedBox(height: 6),
-                _GanttBar(start: gs.start, end: gs.end, percent: gs.actual, colour: colour, from: from, to: to, day: _day, height: 5),
+                _GanttBar(
+                  start: gs.start,
+                  end: gs.end,
+                  actualStart: gs.actualStart,
+                  actualEnd: gs.actualEnd,
+                  percent: gs.actual,
+                  colour: colour,
+                  from: from,
+                  to: to,
+                  day: _day,
+                  height: 5,
+                ),
               ],
             ),
           ),
@@ -601,9 +687,11 @@ class _ProjectTimelineTabState extends State<ProjectTimelineTab> {
     final st = _statusOf(a, _day);
     final p = _percentOf(a);
     final photos = _activityPhotos(a);
-    final hasDetails = a.completed || photos.isNotEmpty || (a.notes ?? '').trim().isNotEmpty;
+    final ar = _actualRangeOf(a, _day);
+    final delay = _delayDays(a, _day);
+    final hasDetails = a.completed || photos.isNotEmpty || (a.notes ?? '').trim().isNotEmpty || ar != null || (a.delayReason ?? '').trim().isNotEmpty || (a.dateHistory?.isNotEmpty ?? false);
     final (label, stColor) = switch (st) {
-      _ActState.done => ('Done', Bt.green),
+      _ActState.done => ('Done', (delay != null && delay > 0) ? _kLateColour : Bt.green),
       _ActState.late => ('Late', Bt.red),
       _ActState.active => ('In progress ${p > 0 && p < 100 ? '${p.round()}%' : ''}', Bt.ink),
       _ActState.upcoming => ('Upcoming', Bt.ink3),
@@ -630,7 +718,19 @@ class _ProjectTimelineTabState extends State<ProjectTimelineTab> {
                     children: [
                       Text(a.name, style: BtText.body(context, weight: FontWeight.w500).copyWith(fontSize: 14)),
                       const SizedBox(height: 2),
-                      Text('$label · ${_fmtRange(s, e)}', style: BtText.caption(context, color: stColor, weight: FontWeight.w600)),
+                      Text(
+                        '$label${delay != null && delay > 0 ? ' · ${delay}d late' : ''} · Plan ${_fmtRange(s, e)}',
+                        style: BtText.caption(context, color: stColor, weight: FontWeight.w600),
+                      ),
+                      if (ar != null)
+                        Text(
+                          'Actual ${_fmtRange(ar.start, ar.end)}${ar.running ? ' (running)' : ''}${delay != null ? ' · ${_fmtDelay(delay)}' : ''}',
+                          style: BtText.caption(
+                            context,
+                            color: (delay != null && delay > 0) ? _kLateColour : _kActualColour,
+                            weight: FontWeight.w600,
+                          ).copyWith(fontSize: 11.5),
+                        ),
                     ],
                   ),
                 ),
@@ -655,10 +755,22 @@ class _ProjectTimelineTabState extends State<ProjectTimelineTab> {
           ),
           const SizedBox(height: 6),
           GestureDetector(
-            onTap: (s != null && e != null)
+            onTap: (s != null && e != null) || ar != null
                 ? () => _openView(phase, phaseLabel, a)
                 : () => _openEditor(phase, phaseLabel, a),
-            child: _GanttBar(start: s, end: e, percent: p, colour: colour, from: from, to: to, day: _day, height: 10),
+            child: _GanttBar(
+              start: s,
+              end: e,
+              actualStart: ar?.start,
+              actualEnd: ar?.end,
+              actualRunning: ar?.running ?? false,
+              percent: p,
+              colour: colour,
+              from: from,
+              to: to,
+              day: _day,
+              height: 10,
+            ),
           ),
         ],
       ),
@@ -720,12 +832,49 @@ class _PhaseBarRow extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 6),
-            _GanttBar(start: summary.start, end: summary.end, percent: summary.actual, colour: colour, from: from, to: to, day: day, height: 12),
+            _GanttBar(
+              start: summary.start,
+              end: summary.end,
+              actualStart: summary.actualStart,
+              actualEnd: summary.actualEnd,
+              percent: summary.actual,
+              colour: colour,
+              from: from,
+              to: to,
+              day: day,
+              height: 12,
+            ),
             const SizedBox(height: 3),
-            Text(_fmtRange(summary.start, summary.end), style: BtText.caption(context, color: Bt.ink3).copyWith(fontSize: 11.5)),
+            Text(
+              'Plan: ${_fmtRange(summary.start, summary.end)}'
+              '${summary.actualStart != null && summary.actualEnd != null ? '  ·  Actual: ${_fmtRange(summary.actualStart, summary.actualEnd)}' : ''}',
+              style: BtText.caption(
+                context,
+                color: (summary.end != null && summary.actualEnd != null && summary.actualEnd! > summary.end!)
+                    ? _kLateColour
+                    : Bt.ink3,
+              ).copyWith(fontSize: 11.5),
+            ),
           ],
         ),
       ),
+    );
+  }
+}
+
+class _LegendDot extends StatelessWidget {
+  const _LegendDot({required this.color, required this.label});
+  final Color color;
+  final String label;
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(width: 12, height: 8, decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(2))),
+        const SizedBox(width: 4),
+        Text(label, style: BtText.caption(context, color: Bt.ink2).copyWith(fontSize: 11.5)),
+      ],
     );
   }
 }
@@ -734,6 +883,9 @@ class _GanttBar extends StatelessWidget {
   const _GanttBar({
     required this.start,
     required this.end,
+    this.actualStart,
+    this.actualEnd,
+    this.actualRunning = false,
     required this.percent,
     required this.colour,
     required this.from,
@@ -744,6 +896,9 @@ class _GanttBar extends StatelessWidget {
 
   final int? start;
   final int? end;
+  final int? actualStart;
+  final int? actualEnd;
+  final bool actualRunning;
   final double percent;
   final Color colour;
   final int from;
@@ -753,43 +908,106 @@ class _GanttBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final hasPlan = start != null && end != null;
+    final hasActual = actualStart != null && actualEnd != null && actualEnd! >= actualStart!;
+    final barH = hasActual ? (height >= 10 ? 7.0 : 5.0) : height;
+    final totalH = hasActual ? (barH * 2 + 7.0) : (height + 4.0);
+
     return LayoutBuilder(
       builder: (_, c) {
         final w = c.maxWidth;
         final span = (to - from).clamp(1, 99999);
         final lineX = ((day - from) / span) * w;
+
+        Widget buildActual() {
+          final ax = (((actualStart! - from) / span) * w).clamp(0.0, w - 4);
+          final aw = ((((actualEnd! + 1 - actualStart!) / span) * w).clamp(4.0, w - ax));
+          final isOver = hasPlan && actualEnd! > end!;
+          if (!isOver) {
+            return Positioned(
+              left: ax,
+              width: aw,
+              top: hasPlan ? barH + 5 : 2,
+              child: Container(
+                height: barH,
+                decoration: BoxDecoration(
+                  color: _kActualColour,
+                  borderRadius: BorderRadius.circular(3),
+                  border: actualRunning ? Border.all(color: Colors.white54, width: 0.5) : null,
+                ),
+              ),
+            );
+          }
+          final cutDay = actualStart! > end! + 1 ? actualStart! : end! + 1;
+          final onFrac = ((cutDay - actualStart!) / (actualEnd! + 1 - actualStart!)).clamp(0.0, 1.0);
+          final onW = aw * onFrac;
+          final lateW = (aw - onW).clamp(2.0, aw);
+          return Positioned(
+            left: ax,
+            width: aw,
+            top: hasPlan ? barH + 5 : 2,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(3),
+              child: SizedBox(
+                height: barH,
+                child: Row(
+                  children: [
+                    if (onW > 0.5) Container(width: onW, height: barH, color: _kActualColour),
+                    Expanded(child: Container(width: lateW, height: barH, color: _kLateColour)),
+                  ],
+                ),
+              ),
+            ),
+          );
+        }
+
         return SizedBox(
-          height: height + 4,
+          height: totalH,
           child: Stack(
             clipBehavior: Clip.none,
             alignment: Alignment.centerLeft,
             children: [
-              Container(
-                height: height,
-                width: w,
-                decoration: BoxDecoration(color: Bt.fill, borderRadius: BorderRadius.circular(4)),
+              Positioned(
+                left: 0,
+                right: 0,
+                top: hasActual ? 2 : null,
+                child: Container(
+                  height: barH,
+                  decoration: BoxDecoration(color: Bt.fill, borderRadius: BorderRadius.circular(3)),
+                ),
               ),
-              if (start != null && end != null) ...[
+              if (hasActual)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  top: hasPlan ? barH + 5 : 2,
+                  child: Container(
+                    height: barH,
+                    decoration: BoxDecoration(color: Bt.fill, borderRadius: BorderRadius.circular(3)),
+                  ),
+                ),
+              if (hasPlan)
                 Positioned(
                   left: (((start! - from) / span) * w).clamp(0.0, w - 4),
                   width: ((((end! + 1 - start!) / span) * w).clamp(4.0, w)),
+                  top: hasActual ? 2 : null,
                   child: Container(
-                    height: height,
+                    height: barH,
                     decoration: BoxDecoration(
                       color: colour.withValues(alpha: 0.28),
-                      borderRadius: BorderRadius.circular(4),
+                      borderRadius: BorderRadius.circular(3),
                     ),
                     alignment: Alignment.centerLeft,
                     child: FractionallySizedBox(
                       widthFactor: (percent / 100.0).clamp(0.0, 1.0),
                       child: Container(
-                        height: height,
-                        decoration: BoxDecoration(color: colour, borderRadius: BorderRadius.circular(4)),
+                        height: barH,
+                        decoration: BoxDecoration(color: colour, borderRadius: BorderRadius.circular(3)),
                       ),
                     ),
                   ),
                 ),
-              ],
+              if (hasActual) buildActual(),
               if (day >= from && day <= to)
                 Positioned(
                   left: lineX.clamp(0.0, w - 2),
@@ -892,6 +1110,9 @@ class _TimelineEditSheet extends StatefulWidget {
 class _TimelineEditSheetState extends State<_TimelineEditSheet> {
   late String _start;
   late String _end;
+  late String _actualStart;
+  late String _actualEnd;
+  late final TextEditingController _reasonCtrl;
   late int _percent;
   late final TextEditingController _notesCtrl;
   late List<String> _photos;
@@ -904,6 +1125,9 @@ class _TimelineEditSheetState extends State<_TimelineEditSheet> {
     super.initState();
     _start = widget.activity.plannedStart ?? '';
     _end = widget.activity.plannedEnd ?? '';
+    _actualStart = widget.activity.actualStart ?? '';
+    _actualEnd = widget.activity.actualEnd ?? '';
+    _reasonCtrl = TextEditingController(text: widget.activity.delayReason ?? '');
     _percent = _percentOf(widget.activity).round();
     _notesCtrl = TextEditingController(text: widget.activity.notes ?? '');
     _photos = _activityPhotos(widget.activity);
@@ -911,12 +1135,19 @@ class _TimelineEditSheetState extends State<_TimelineEditSheet> {
 
   @override
   void dispose() {
+    _reasonCtrl.dispose();
     _notesCtrl.dispose();
     super.dispose();
   }
 
-  Future<void> _pickDate(bool isStart) async {
-    final base = _parseIsoDay(isStart ? _start : _end) ?? DateTime.now();
+  Future<void> _pickDate(String which) async {
+    final current = switch (which) {
+      'start' => _start,
+      'end' => _end,
+      'actualStart' => _actualStart,
+      _ => _actualEnd,
+    };
+    final base = _parseIsoDay(current) ?? DateTime.now();
     final picked = await showDatePicker(
       context: context,
       initialDate: DateTime(base.year, base.month, base.day),
@@ -925,10 +1156,15 @@ class _TimelineEditSheetState extends State<_TimelineEditSheet> {
     );
     if (picked == null || !mounted) return;
     setState(() {
-      if (isStart) {
-        _start = _isoDate(picked);
+      final iso = _isoDate(picked);
+      if (which == 'start') {
+        _start = iso;
+      } else if (which == 'end') {
+        _end = iso;
+      } else if (which == 'actualStart') {
+        _actualStart = iso;
       } else {
-        _end = _isoDate(picked);
+        _actualEnd = iso;
       }
       _error = null;
     });
@@ -965,20 +1201,46 @@ class _TimelineEditSheetState extends State<_TimelineEditSheet> {
   Future<void> _save() async {
     if (widget.canEditDates) {
       if (_start.isNotEmpty != _end.isNotEmpty) {
-        setState(() => _error = 'Fill in both start and finish dates.');
+        setState(() => _error = 'Fill in both planned start and finish dates.');
         return;
       }
       final sd = _dayNum(_start);
       final ed = _dayNum(_end);
       if (sd != null && ed != null && ed < sd) {
-        setState(() => _error = 'Finish date is before start date.');
+        setState(() => _error = 'Planned finish date is before start date.');
         return;
       }
+    }
+    final asd = _dayNum(_actualStart);
+    final aed = _dayNum(_actualEnd);
+    if (asd != null && aed != null && aed < asd) {
+      setState(() => _error = 'Actual finish date is before actual start date.');
+      return;
     }
     setState(() {
       _saving = true;
       _error = null;
     });
+    final prevHist = List<Map<String, dynamic>>.from(widget.activity.dateHistory ?? const []);
+    final nowIso = DateTime.now().toIso8601String();
+    final reason = _reasonCtrl.text.trim();
+    for (final entry in <(String, String, String)>[
+      if (widget.canEditDates) ('plannedStart', widget.activity.plannedStart ?? '', _start),
+      if (widget.canEditDates) ('plannedEnd', widget.activity.plannedEnd ?? '', _end),
+      ('actualStart', widget.activity.actualStart ?? '', _actualStart),
+      ('actualEnd', widget.activity.actualEnd ?? '', _actualEnd),
+    ]) {
+      if (entry.$2 != entry.$3 && (entry.$2.isNotEmpty || entry.$3.isNotEmpty)) {
+        prevHist.add({
+          'field': entry.$1,
+          'from': entry.$2,
+          'to': entry.$3,
+          'reason': reason,
+          'at': nowIso,
+        });
+      }
+    }
+    final trimmedHist = prevHist.length > 20 ? prevHist.sublist(prevHist.length - 20) : prevHist;
     final provider = context.read<ProjectProvider>();
     final ok = await provider.updateTimelineActivity(
       widget.projectId,
@@ -986,6 +1248,10 @@ class _TimelineEditSheetState extends State<_TimelineEditSheet> {
       widget.activity.id,
       plannedStart: _start,
       plannedEnd: _end,
+      actualStart: _actualStart,
+      actualEnd: _actualEnd,
+      delayReason: reason,
+      dateHistory: trimmedHist,
       percent: _percent,
       notes: _notesCtrl.text,
       photos: _photos,
@@ -1006,6 +1272,13 @@ class _TimelineEditSheetState extends State<_TimelineEditSheet> {
   Widget build(BuildContext context) {
     final s = _dayNum(_start);
     final e = _dayNum(_end);
+    final asd = _dayNum(_actualStart);
+    final aed = _dayNum(_actualEnd);
+    final datesChanged =
+        (widget.canEditDates && ((_start != (widget.activity.plannedStart ?? '')) || (_end != (widget.activity.plannedEnd ?? '')))) ||
+        _actualStart != (widget.activity.actualStart ?? '') ||
+        _actualEnd != (widget.activity.actualEnd ?? '');
+    final isOver = e != null && aed != null && aed > e;
     return Padding(
       padding: EdgeInsets.only(
         left: 20,
@@ -1031,27 +1304,80 @@ class _TimelineEditSheetState extends State<_TimelineEditSheet> {
             Text(widget.activity.name, style: BtText.d3(context)),
             const SizedBox(height: 14),
             if (widget.canEditDates) ...[
+              Text('PLANNED DATES', style: BtText.mono(context, size: 11)),
+              const SizedBox(height: 6),
               Row(
                 children: [
                   Expanded(
                     child: OutlinedButton.icon(
-                      onPressed: () => _pickDate(true),
+                      onPressed: () => _pickDate('start'),
                       icon: const Icon(Icons.event_outlined, size: 16),
-                      label: Text(s == null ? 'Start date' : _fmtShortDay(s, withYear: true)),
+                      label: Text(s == null ? 'Planned start' : _fmtShortDay(s, withYear: true)),
                     ),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: OutlinedButton.icon(
-                      onPressed: () => _pickDate(false),
+                      onPressed: () => _pickDate('end'),
                       icon: const Icon(Icons.event_available_outlined, size: 16),
-                      label: Text(e == null ? 'Finish date' : _fmtShortDay(e, withYear: true)),
+                      label: Text(e == null ? 'Planned finish' : _fmtShortDay(e, withYear: true)),
                     ),
                   ),
                 ],
               ),
               const SizedBox(height: 12),
             ],
+            Row(
+              children: [
+                Text('ACTUAL DATES (IF MOVED)', style: BtText.mono(context, size: 11)),
+                const Spacer(),
+                if (_actualStart.isNotEmpty || _actualEnd.isNotEmpty)
+                  TextButton(
+                    onPressed: () => setState(() {
+                      _actualStart = '';
+                      _actualEnd = '';
+                    }),
+                    style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+                    child: const Text('Clear'),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () => _pickDate('actualStart'),
+                    icon: const Icon(Icons.play_arrow_outlined, size: 16),
+                    label: Text(asd == null ? 'Actual start' : _fmtShortDay(asd, withYear: true)),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () => _pickDate('actualEnd'),
+                    icon: const Icon(Icons.flag_outlined, size: 16),
+                    label: Text(aed == null ? 'Actual finish' : _fmtShortDay(aed, withYear: true)),
+                  ),
+                ),
+              ],
+            ),
+            if (datesChanged || isOver || _reasonCtrl.text.trim().isNotEmpty) ...[
+              const SizedBox(height: 10),
+              BtField(
+                label: 'Delay / change reason',
+                optional: true,
+                child: TextField(
+                  controller: _reasonCtrl,
+                  maxLength: 300,
+                  decoration: const InputDecoration(
+                    hintText: 'e.g. Rain, material delay, extra work...',
+                    counterText: '',
+                  ),
+                ),
+              ),
+            ],
+            const SizedBox(height: 12),
             Text('PROGRESS', style: BtText.mono(context, size: 11)),
             const SizedBox(height: 6),
             Wrap(
@@ -1173,8 +1499,11 @@ class _TimelineViewSheet extends StatelessWidget {
     final p = _percentOf(activity).round();
     final s = _dayNum(activity.plannedStart);
     final e = _dayNum(activity.plannedEnd);
+    final ar = _actualRangeOf(activity, day);
+    final delay = _delayDays(activity, day);
+    final hist = activity.dateHistory ?? const [];
     final stText = switch (st) {
-      _ActState.done => ('Done', Bt.green),
+      _ActState.done => ('Done', (delay != null && delay > 0) ? _kLateColour : Bt.green),
       _ActState.late => ('Late', Bt.red),
       _ActState.active => ('In progress', Bt.ink),
       _ActState.upcoming => ('Upcoming', Bt.ink3),
@@ -1209,9 +1538,49 @@ class _TimelineViewSheet extends StatelessWidget {
               runSpacing: 4,
               children: [
                 Text('${stText.$1} ($p%)', style: BtText.caption(context, color: stText.$2, weight: FontWeight.w700)),
-                Text('· ${_fmtRange(s, e)}', style: BtText.caption(context, color: Bt.ink2)),
+                Text('· Plan: ${_fmtRange(s, e)}', style: BtText.caption(context, color: Bt.ink2)),
+                if (ar != null)
+                  Text(
+                    '· Actual: ${_fmtRange(ar.start, ar.end)}${delay != null ? ' (${_fmtDelay(delay)})' : ''}',
+                    style: BtText.caption(
+                      context,
+                      color: (delay != null && delay > 0) ? _kLateColour : _kActualColour,
+                      weight: FontWeight.w600,
+                    ),
+                  ),
               ],
             ),
+            if ((activity.delayReason ?? '').trim().isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Text('DELAY / CHANGE REASON', style: BtText.mono(context, size: 11)),
+              const SizedBox(height: 4),
+              Text(activity.delayReason!.trim(), style: BtText.body(context).copyWith(fontSize: 14)),
+            ],
+            if (hist.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Text('DATE CHANGES', style: BtText.mono(context, size: 11)),
+              const SizedBox(height: 6),
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(color: Bt.fill, borderRadius: BorderRadius.circular(Bt.rTile)),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (final h in hist.reversed.take(6))
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 4),
+                        child: Text(
+                          '${_kFieldLabels[h['field']] ?? h['field']}: '
+                          '${(h['from']?.toString() ?? '').isNotEmpty ? h['from'] : 'none'} → '
+                          '${(h['to']?.toString() ?? '').isNotEmpty ? h['to'] : 'cleared'}'
+                          '${(h['reason']?.toString() ?? '').isNotEmpty ? ' — ${h['reason']}' : ''}',
+                          style: BtText.caption(context, color: Bt.ink2).copyWith(fontSize: 12),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
             const SizedBox(height: 12),
             Container(
               padding: const EdgeInsets.all(12),
