@@ -570,6 +570,19 @@ class _ProjectTimelineTabState extends State<ProjectTimelineTab> {
 
     if (isStandalone) {
       final s = visibleSubs.first;
+      final isSingleSame = s.phase.activities.length == 1 &&
+          s.phase.activities.first.name.trim().toLowerCase() == g.name.trim().toLowerCase();
+      if (isSingleSame) {
+        return Container(
+          margin: const EdgeInsets.only(bottom: 10),
+          decoration: BoxDecoration(
+            color: Bt.card,
+            borderRadius: BorderRadius.circular(Bt.rCard),
+            border: Border.all(color: Bt.line),
+          ),
+          child: _buildActRow(s.phase, g.name, s.phase.activities.first, colour, from, to, soloColour: colour),
+        );
+      }
       final sum = _summarise(s.phase.activities, _day);
       final open = _openSubs.contains(s.phase.id) || _filter != 'all';
       return Container(
@@ -683,7 +696,15 @@ class _ProjectTimelineTabState extends State<ProjectTimelineTab> {
     );
   }
 
-  Widget _buildActRow(ProjectPhase phase, String phaseLabel, ProjectActivity a, Color colour, int from, int to) {
+  Widget _buildActRow(
+    ProjectPhase phase,
+    String phaseLabel,
+    ProjectActivity a,
+    Color colour,
+    int from,
+    int to, {
+    Color? soloColour,
+  }) {
     final st = _statusOf(a, _day);
     final p = _percentOf(a);
     final photos = _activityPhotos(a);
@@ -701,13 +722,19 @@ class _ProjectTimelineTabState extends State<ProjectTimelineTab> {
     final e = _dayNum(a.plannedEnd);
 
     return Container(
-      decoration: const BoxDecoration(border: Border(top: BorderSide(color: Bt.line))),
-      padding: const EdgeInsets.fromLTRB(26, 10, 12, 10),
+      decoration: soloColour != null
+          ? null
+          : const BoxDecoration(border: Border(top: BorderSide(color: Bt.line))),
+      padding: EdgeInsets.fromLTRB(soloColour != null ? 14 : 26, 10, 12, 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
+              if (soloColour != null) ...[
+                Container(width: 10, height: 10, decoration: BoxDecoration(color: soloColour, borderRadius: BorderRadius.circular(3))),
+                const SizedBox(width: 8),
+              ],
               Expanded(
                 child: InkWell(
                   onTap: () => (widget.canEdit || widget.canUpdateProgress)
@@ -716,7 +743,12 @@ class _ProjectTimelineTabState extends State<ProjectTimelineTab> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(a.name, style: BtText.body(context, weight: FontWeight.w500).copyWith(fontSize: 14)),
+                      Text(
+                        a.name,
+                        style: soloColour != null
+                            ? BtText.subhead(context, weight: FontWeight.w700, color: Bt.ink)
+                            : BtText.body(context, weight: FontWeight.w500).copyWith(fontSize: 14),
+                      ),
                       const SizedBox(height: 2),
                       Text(
                         '$label${delay != null && delay > 0 ? ' · ${delay}d late' : ''} · Plan ${_fmtRange(s, e)}',
