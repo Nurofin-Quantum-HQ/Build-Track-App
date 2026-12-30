@@ -368,8 +368,13 @@ class SubscriptionProvider extends ChangeNotifier {
       _error = '';
       return true;
     }
-    if (_error.isEmpty && !success) {
-      _error = 'Payment was not completed. Your subscription was not activated.';
+    if (_error.isEmpty) {
+      if (isAwaitingPaymentConfirmation) {
+        _error =
+            'AutoPay mandate was authorized, but the payment has not been confirmed yet.';
+      } else if (!success) {
+        _error = 'Payment was not completed. Your subscription was not activated.';
+      }
     }
     notifyListeners();
     return false;

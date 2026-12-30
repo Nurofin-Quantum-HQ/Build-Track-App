@@ -67,7 +67,7 @@ class _PaymentWebViewScreenState extends State<PaymentWebViewScreen> with Widget
             if (uri.scheme == 'https' && uri.host == _ownWebHost && uri.path.startsWith('/subscription')) {
               final status = uri.queryParameters['status'];
               final returnedOrderId = uri.queryParameters['orderid'] ?? widget.paymentParams['orderId']?.toString();
-              final mayBeSuccess = status == 'success';
+              final mayBeSuccess = status != 'failed' && status != 'cancelled' && status != 'error';
               _handlePaymentReturn(mayBeSuccess, orderId: returnedOrderId);
               return NavigationDecision.prevent;
             }
