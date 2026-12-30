@@ -272,6 +272,12 @@ class SubscriptionProvider extends ChangeNotifier {
 
   String? _pendingOrderId;
   String? get pendingOrderId => _pendingOrderId;
+  String? _lastOrderStatus;
+  String? get lastOrderStatus => _lastOrderStatus;
+  bool get isAwaitingPaymentConfirmation =>
+      _lastOrderStatus == 'MANDATE_AUTHORIZED' ||
+      _lastOrderStatus == 'PENDING' ||
+      _lastOrderStatus == 'PROCESSING';
 
   Future<bool> verifyPayment({
     String? orderId,
@@ -279,6 +285,7 @@ class SubscriptionProvider extends ChangeNotifier {
     Duration delay = const Duration(seconds: 2),
   }) async {
     _isLoading = true;
+    _lastOrderStatus = null;
     notifyListeners();
     final targetOrderId = (orderId ?? _pendingOrderId)?.trim();
     if (targetOrderId != null && targetOrderId.isNotEmpty) {
@@ -286,6 +293,9 @@ class SubscriptionProvider extends ChangeNotifier {
         try {
           final order = await BillingService.fetchOrderStatus(targetOrderId);
           final orderStatus = (order?['status'] ?? '').toString().toUpperCase();
+          if (orderStatus.isNotEmpty) {
+            _lastOrderStatus = orderStatus;
+          }
           if (orderStatus == 'PAID') {
             await _fetchStatusFromNetwork();
             _error = '';
@@ -439,6 +449,8 @@ class SubscriptionProvider extends ChangeNotifier {
     _expiryDate = null;
     _error = '';
     _pendingPaymentParams = null;
+    _pendingOrderId = null;
+    _lastOrderStatus = null;
     _resetEntitlement();
     notifyListeners();
   }

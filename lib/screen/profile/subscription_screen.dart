@@ -444,6 +444,8 @@ class _SubscriptionScreenContentState
     if (!context.mounted) return;
     if (result == true) {
       _showSuccessDialog(context, plan);
+    } else if (sub.isAwaitingPaymentConfirmation) {
+      _showPendingConfirmationDialog(context, sub, plan);
     } else {
       btToast(
         context,
@@ -451,6 +453,58 @@ class _SubscriptionScreenContentState
         error: true,
       );
     }
+  }
+
+  Future<void> _showPendingConfirmationDialog(
+    BuildContext context,
+    SubscriptionProvider sub,
+    _PlanInfo plan,
+  ) async {
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: Bt.card,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
+        title: Row(
+          children: [
+            const Icon(Icons.hourglass_top_rounded, color: Bt.amber),
+            const SizedBox(width: 8),
+            Expanded(child: Text('Awaiting Confirmation', style: BtText.d3(ctx))),
+          ],
+        ),
+        content: Text(
+          sub.error.isNotEmpty
+              ? '${sub.error}\n\nIf the payment was deducted in your UPI app, tap "Check Again" or "Restore Purchases" in a moment.'
+              : 'We are still waiting for confirmation from your bank. If the payment was deducted, tap "Check Again" or "Restore Purchases" in a moment.',
+          style: BtText.body(ctx, color: Bt.ink2),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Close'),
+          ),
+          FilledButton(
+            onPressed: () async {
+              Navigator.pop(ctx);
+              await sub.restore();
+              if (!context.mounted) return;
+              if (sub.isPaid && sub.currentPlan == plan.plan) {
+                _showSuccessDialog(context, plan);
+              } else {
+                btToast(
+                  context,
+                  sub.isPaid
+                      ? 'Your ${sub.currentPlan.label} plan is active!'
+                      : 'Still waiting for bank confirmation. Please try Restore Purchases shortly.',
+                );
+              }
+            },
+            child: const Text('Check Again'),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _onRestore(
