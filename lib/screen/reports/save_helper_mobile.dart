@@ -13,3 +13,23 @@ Future<void> saveAndShareCsv({
     ShareParams(files: [XFile(file.path)], text: shareText),
   );
 }
+
+Future<void> saveAndShareBytes({
+  required List<int> bytes,
+  required String filename,
+  required String mimeType,
+  required String shareText,
+}) async {
+  final tempDir = await getTemporaryDirectory();
+  final file = File('${tempDir.path}/$filename');
+  await file.writeAsBytes(bytes, flush: true);
+  final result = await SharePlus.instance.share(
+    ShareParams(
+      files: [XFile(file.path, mimeType: mimeType)],
+      text: shareText,
+    ),
+  );
+  if (result.status == ShareResultStatus.dismissed) {
+    throw Exception('Archive sharing cancelled');
+  }
+}

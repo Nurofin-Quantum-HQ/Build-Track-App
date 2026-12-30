@@ -391,6 +391,13 @@ class ProjectActivity {
   final ActivityBudget? budget;
   final double? qty;
   final String? unit;
+  final String? plannedStart;
+  final String? plannedEnd;
+  final String? actualStart;
+  final String? actualEnd;
+  final String? delayReason;
+  final List<Map<String, dynamic>>? dateHistory;
+  final double? percent;
   final double? materialRate;
   final double? materialAmount;
   final double? labourRate;
@@ -413,6 +420,13 @@ class ProjectActivity {
     this.budget,
     this.qty,
     this.unit,
+    this.plannedStart,
+    this.plannedEnd,
+    this.actualStart,
+    this.actualEnd,
+    this.delayReason,
+    this.dateHistory,
+    this.percent,
     this.materialRate,
     this.materialAmount,
     this.labourRate,
@@ -442,6 +456,15 @@ class ProjectActivity {
     ActivityBudget? budget,
     double? qty,
     String? unit,
+    String? plannedStart,
+    String? plannedEnd,
+    String? actualStart,
+    String? actualEnd,
+    bool clearActualStart = false,
+    bool clearActualEnd = false,
+    String? delayReason,
+    List<Map<String, dynamic>>? dateHistory,
+    double? percent,
     double? materialRate,
     double? materialAmount,
     double? labourRate,
@@ -465,6 +488,13 @@ class ProjectActivity {
       budget: budget ?? this.budget,
       qty: qty ?? this.qty,
       unit: unit ?? this.unit,
+      plannedStart: plannedStart ?? this.plannedStart,
+      plannedEnd: plannedEnd ?? this.plannedEnd,
+      actualStart: clearActualStart ? null : (actualStart ?? this.actualStart),
+      actualEnd: clearActualEnd ? null : (actualEnd ?? this.actualEnd),
+      delayReason: delayReason ?? this.delayReason,
+      dateHistory: dateHistory ?? this.dateHistory,
+      percent: percent ?? this.percent,
       materialRate: materialRate ?? this.materialRate,
       materialAmount: materialAmount ?? this.materialAmount,
       labourRate: labourRate ?? this.labourRate,
@@ -480,7 +510,9 @@ class ProjectActivity {
     'isCustom': isCustom,
     'completed': completed,
     'isCompleted': completed,
-    'status': completed ? 'Completed' : 'Pending',
+    'status': completed
+        ? 'Completed'
+        : ((percent ?? 0) > 0 && (percent ?? 0) < 100 ? 'In Progress' : 'Pending'),
     if (completedAt != null) 'completedAt': completedAt!.toIso8601String(),
     if (notes != null) 'notes': notes,
     'photo': photo,
@@ -490,6 +522,13 @@ class ProjectActivity {
     'budgetEquipment': budgetEquipment ?? 0.0,
     if (qty != null) 'qty': qty,
     if (unit != null) 'unit': unit,
+    if (plannedStart != null) 'plannedStart': plannedStart,
+    if (plannedEnd != null) 'plannedEnd': plannedEnd,
+    'actualStart': actualStart,
+    'actualEnd': actualEnd,
+    if (delayReason != null) 'delayReason': delayReason,
+    if (dateHistory != null) 'dateHistory': dateHistory,
+    if (percent != null) 'percent': completed ? 100 : ((percent! >= 100) ? 0 : percent),
     if (materialRate != null) 'materialRate': materialRate,
     if (materialAmount != null) 'materialAmount': materialAmount,
     if (labourRate != null) 'labourRate': labourRate,
@@ -537,6 +576,16 @@ class ProjectActivity {
           : ActivityBudget.zero(mat, lab, equ),
       qty: (j['qty'] as num?)?.toDouble(),
       unit: j['unit']?.toString(),
+      plannedStart: j['plannedStart']?.toString(),
+      plannedEnd: j['plannedEnd']?.toString(),
+      actualStart: j['actualStart']?.toString(),
+      actualEnd: j['actualEnd']?.toString(),
+      delayReason: j['delayReason']?.toString(),
+      dateHistory: (j['dateHistory'] as List?)
+          ?.whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList(),
+      percent: (j['percent'] as num?)?.toDouble(),
       materialRate: (j['materialRate'] as num?)?.toDouble(),
       materialAmount: (j['materialAmount'] as num?)?.toDouble(),
       labourRate: (j['labourRate'] as num?)?.toDouble(),
@@ -713,6 +762,7 @@ class ProjectModel {
   final double? budgetEquipment;
   final double? budgetMisc;
   final String? projectStatus;
+  final String? archiveStatus;
   final String? photo;
   final String? scope;
   final List<String>? documents;
@@ -759,6 +809,7 @@ class ProjectModel {
     this.budgetEquipment,
     this.budgetMisc,
     this.projectStatus,
+    this.archiveStatus,
     this.photo,
     this.scope,
     this.documents,
@@ -856,6 +907,7 @@ class ProjectModel {
       budgetEquipment: budgetEquipment ?? this.budgetEquipment,
       budgetMisc: budgetMisc ?? this.budgetMisc,
       projectStatus: projectStatus ?? this.projectStatus,
+      archiveStatus: archiveStatus,
       photo: clearPhoto ? null : (photo ?? this.photo),
       scope: scope ?? this.scope,
       documents: clearDocuments ? null : (documents ?? this.documents),
@@ -1159,6 +1211,7 @@ class ProjectModel {
       budgetEquipment: bEq > 0 ? bEq : null,
       budgetMisc: bMisc > 0 ? bMisc : null,
       projectStatus: resolvedProjectStatus,
+      archiveStatus: j["status"]?.toString(),
       photo: j['photo']?.toString(),
       scope: j['scope']?.toString(),
       documents: (j['documents'] as List?)?.map((e) => e.toString()).toList(),

@@ -1517,6 +1517,8 @@ class ProjectProvider extends ChangeNotifier {
     required bool completed,
     DateTime? completedAt,
     required String notes,
+    double? qty,
+    String? unit,
     required double budgetMaterial,
     required double budgetLabour,
     required double budgetEquipment,
@@ -1554,6 +1556,8 @@ class ProjectProvider extends ChangeNotifier {
       completedAt: completed ? (completedAt ?? current.completedAt ?? DateTime.now()) : null,
       clearCompletedAt: !completed,
       notes: notes,
+      qty: qty,
+      unit: unit,
       budgetMaterial: budgetMaterial,
       budgetLabour: budgetLabour,
       budgetEquipment: budgetEquipment,
@@ -1570,6 +1574,63 @@ class ProjectProvider extends ChangeNotifier {
         activities: [...dstPhase.activities, updatedAct],
       );
     }
+    return _persistSelectedPhases(projectId, phases);
+  }
+
+  Future<bool> updateTimelineActivity(
+    String projectId,
+    String phaseId,
+    String activityId, {
+    String? plannedStart,
+    String? plannedEnd,
+    String? actualStart,
+    String? actualEnd,
+    String? delayReason,
+    List<Map<String, dynamic>>? dateHistory,
+    required int percent,
+    String? notes,
+    List<String>? photos,
+    bool updateDates = true,
+  }) async {
+    final projectIndex = _projects.indexWhere((p) => p.id == projectId);
+    if (projectIndex == -1) return false;
+    final phases = List<ProjectPhase>.from(_projects[projectIndex].selectedPhases ?? []);
+    final pIdx = phases.indexWhere((ph) => ph.id == phaseId);
+    if (pIdx == -1) return false;
+    final ph = phases[pIdx];
+    final aIdx = ph.activities.indexWhere((a) => a.id == activityId);
+    if (aIdx == -1) return false;
+    final clamped = percent.clamp(0, 100);
+    final done = clamped == 100;
+    final current = ph.activities[aIdx];
+    final cleanedPhotos = photos
+        ?.where((u) => u.trim().isNotEmpty)
+        .take(10)
+        .toList();
+    final trimmedAs = (actualStart ?? '').trim();
+    final trimmedAe = (actualEnd ?? '').trim();
+    final updatedAct = current.copyWith(
+      plannedStart: updateDates ? (plannedStart ?? '') : current.plannedStart,
+      plannedEnd: updateDates ? (plannedEnd ?? '') : current.plannedEnd,
+      actualStart: trimmedAs.isNotEmpty ? trimmedAs : null,
+      actualEnd: trimmedAe.isNotEmpty ? trimmedAe : null,
+      clearActualStart: actualStart != null && trimmedAs.isEmpty,
+      clearActualEnd: actualEnd != null && trimmedAe.isEmpty,
+      delayReason: delayReason ?? current.delayReason,
+      dateHistory: dateHistory ?? current.dateHistory,
+      percent: clamped.toDouble(),
+      completed: done,
+      completedAt: done ? (current.completedAt ?? DateTime.now()) : null,
+      clearCompletedAt: !done,
+      notes: notes ?? current.notes,
+      photos: cleanedPhotos,
+      photo: cleanedPhotos != null ? (cleanedPhotos.isNotEmpty ? cleanedPhotos.first : null) : current.photo,
+      clearPhoto: cleanedPhotos != null && cleanedPhotos.isEmpty,
+      clearPhotos: cleanedPhotos != null && cleanedPhotos.isEmpty,
+    );
+    final nextActs = List<ProjectActivity>.from(ph.activities);
+    nextActs[aIdx] = updatedAct;
+    phases[pIdx] = ph.copyWith(activities: nextActs);
     return _persistSelectedPhases(projectId, phases);
   }
 

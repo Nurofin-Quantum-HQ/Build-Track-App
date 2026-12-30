@@ -17,6 +17,7 @@ import 'package:buildtrack_mobile/common/widgets/record_payment_sheet.dart';
 import 'package:buildtrack_mobile/services/api_service.dart';
 import 'package:buildtrack_mobile/services/task_service.dart';
 import 'package:buildtrack_mobile/screen/projects/edit_project.dart';
+import 'package:buildtrack_mobile/screen/projects/project_timeline_tab.dart';
 import 'package:buildtrack_mobile/screen/project_insights/project_insights_screen.dart';
 import 'package:buildtrack_mobile/screen/projects/doc_viewer_stub.dart'
     if (dart.library.html) 'package:buildtrack_mobile/screen/projects/doc_viewer_web.dart'
@@ -26,12 +27,37 @@ import 'package:csv/csv.dart';
 import 'package:buildtrack_mobile/screen/reports/save_helper_stub.dart'
     if (dart.library.html) 'package:buildtrack_mobile/screen/reports/save_helper_web.dart'
     if (dart.library.io) 'package:buildtrack_mobile/screen/reports/save_helper_mobile.dart';
+String _fmtActivityQtyUnit(double? qty, String? unit) {
+  final hasQty = qty != null && qty > 0;
+  final u = (unit ?? '').trim();
+  if (!hasQty && u.isEmpty) return '';
+  if (!hasQty) return u;
+  final intPart = qty.truncate();
+  final raw = qty == intPart
+      ? '$intPart'
+      : qty.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
+  final parts = raw.split('.');
+  final whole = parts[0];
+  String grouped = whole;
+  if (whole.length > 3) {
+    final last3 = whole.substring(whole.length - 3);
+    final rest = whole.substring(0, whole.length - 3);
+    final restGrouped = rest.replaceAllMapped(
+      RegExp(r'(\d)(?=(\d{2})+$)'),
+      (m) => '${m[1]},',
+    );
+    grouped = '$restGrouped,$last3';
+  }
+  final numStr = parts.length > 1 ? '$grouped.${parts[1]}' : grouped;
+  return u.isNotEmpty ? '$numStr $u' : numStr;
+}
+
 class ProjectDetailScreen extends StatefulWidget {
   const ProjectDetailScreen({super.key});
   @override
   State<ProjectDetailScreen> createState() => _ProjectDetailScreenState();
 }
-enum _DetailTab { overview, phases, money, details }
+enum _DetailTab { overview, phases, timeline, money, details }
 
 class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
   // Phases start folded (as in the original) except the one being worked on,
@@ -349,6 +375,16 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
           if (RoleManager.canViewReports && RoleManager.canViewProjectBudget) ...[
             const SizedBox(height: 12),
             _InsightsEntryCard(project: project),
+            const SizedBox(height: 10),
+            BtButton(
+              label: 'Project Report',
+              icon: Icons.assessment_outlined,
+              variant: BtButtonVariant.secondary,
+              onPressed: () {
+                context.read<ProjectProvider>().selectProject(project);
+                Navigator.pushNamed(context, '/project-report');
+              },
+            ),
           ],
           // CSV import/export reads and writes activity budget amounts.
           if (RoleManager.canViewProjectBudget) ...[
@@ -404,6 +440,11 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
             _DocumentsCard(documents: project.documents!),
             _gap,
           ],
+          if (RoleManager.canDeleteProject || RoleManager.canManageTeam) ...[
+            const BtSectionHeader(title: 'Archive & delete'),
+            _ArchiveDeleteProjectCard(project: project),
+            _gap,
+          ],
         ];
 
     final List<Widget> body;
@@ -413,6 +454,15 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> {
         break;
       case _DetailTab.phases:
         body = phases();
+        break;
+      case _DetailTab.timeline:
+        body = [
+          ProjectTimelineTab(
+            project: project,
+            canEdit: canEditTracker,
+            canUpdateProgress: canEditTracker || RoleManager.canSubmitProjectUpdate || _hasMyTask,
+          ),
+        ];
         break;
       case _DetailTab.money:
         body = money();
@@ -685,6 +735,7 @@ class _HeroTabs extends StatelessWidget {
   static const _labels = {
     _DetailTab.overview: 'Overview',
     _DetailTab.phases: 'Phases',
+    _DetailTab.timeline: 'Timeline',
     _DetailTab.money: 'Money',
     _DetailTab.details: 'Details',
   };
@@ -710,8 +761,8 @@ class _HeroTabs extends StatelessWidget {
                       children: [
                         AnimatedDefaultTextStyle(
                           duration: Bt.fast,
-                          style: BtText.subhead(context, weight: FontWeight.w500, color: e.key == value ? Bt.bone : Bt.onNoir3).copyWith(fontSize: 15),
-                          child: Text(e.value, maxLines: 1),
+                          style: BtText.subhead(context, weight: FontWeight.w500, color: e.key == value ? Bt.bone : Bt.onNoir3).copyWith(fontSize: 13.5),
+                          child: FittedBox(fit: BoxFit.scaleDown, child: Text(e.value, maxLines: 1)),
                         ),
                         Positioned(
                           left: 6,
@@ -1436,6 +1487,15 @@ class _TrackerActivityRowState extends State<_TrackerActivityRow> {
                             overflow: TextOverflow.ellipsis,
                             style: BtText.caption(context, color: done ? Bt.green : Bt.amber, weight: FontWeight.w500),
                           ),
+                          if (_fmtActivityQtyUnit(widget.activity.qty, widget.activity.unit).isNotEmpty) ...[
+                            const SizedBox(height: 2),
+                            Text(
+                              _fmtActivityQtyUnit(widget.activity.qty, widget.activity.unit),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: BtText.num(BtText.caption(context, color: Bt.ink3, weight: FontWeight.w600)),
+                            ),
+                          ],
                           const SizedBox(height: 8),
                           Wrap(
                             spacing: 8,
@@ -3143,7 +3203,7 @@ class _CsvImportExportCardState extends State<_CsvImportExportCard> {
           final double labAmt = act.budgetLabour ?? 0.0;
           final double eqAmt = act.budgetEquipment ?? 0.0;
           final double totAmt = matAmt + labAmt + eqAmt;
-          final double qty = act.qty ?? 1.0;
+          final double qty = act.qty ?? 0.0;
           final String unit = act.unit ?? '';
           final double matRate = act.materialRate ?? 0.0;
           final double labRate = act.labourRate ?? 0.0;
@@ -3173,7 +3233,7 @@ class _CsvImportExportCardState extends State<_CsvImportExportCard> {
           final double labAmt = act.budgetLabour ?? 0.0;
           final double eqAmt = act.budgetEquipment ?? 0.0;
           final double totAmt = matAmt + labAmt + eqAmt;
-          final double qty = act.qty ?? 1.0;
+          final double qty = act.qty ?? 0.0;
           final String unit = act.unit ?? '';
           final double matRate = act.materialRate ?? 0.0;
           final double labRate = act.labourRate ?? 0.0;
@@ -3243,6 +3303,7 @@ class _CsvImportExportCardState extends State<_CsvImportExportCard> {
       final particularIdx = headers.indexOf('particular');
       int qtyIdx = headers.indexOf('total_qty');
       if (qtyIdx == -1) qtyIdx = headers.indexOf('qty');
+      final unitIdx = headers.indexOf('unit');
       final matRateIdx = headers.indexOf('material_rate');
       int matAmtIdx = headers.indexOf('budget_material_amount');
       if (matAmtIdx == -1) matAmtIdx = headers.indexOf('material_amount');
@@ -3301,6 +3362,9 @@ class _CsvImportExportCardState extends State<_CsvImportExportCard> {
         final double? qty = qtyIdx != -1 && qtyIdx < row.length
             ? parseVal(row[qtyIdx])
             : null;
+        final String unit = unitIdx != -1 && unitIdx < row.length
+            ? row[unitIdx].toString().trim()
+            : '';
         final double? matRate = matRateIdx != -1 && matRateIdx < row.length
             ? parseVal(row[matRateIdx])
             : null;
@@ -3353,6 +3417,7 @@ class _CsvImportExportCardState extends State<_CsvImportExportCard> {
             budgetLabour: labAmt ?? currentAct.budgetLabour,
             budgetEquipment: eqAmt ?? currentAct.budgetEquipment,
             qty: qty ?? currentAct.qty,
+            unit: unit.isNotEmpty ? unit : currentAct.unit,
             materialRate: matRate ?? currentAct.materialRate,
             labourRate: labRate ?? currentAct.labourRate,
             equipmentRate: eqRate ?? currentAct.equipmentRate,
@@ -3367,6 +3432,7 @@ class _CsvImportExportCardState extends State<_CsvImportExportCard> {
             budgetLabour: labAmt ?? 0.0,
             budgetEquipment: eqAmt ?? 0.0,
             qty: qty,
+            unit: unit.isNotEmpty ? unit : null,
             materialRate: matRate,
             labourRate: labRate,
             equipmentRate: eqRate,
@@ -3880,6 +3946,267 @@ Future<void> _showAddEntrySheet(
 }
 
 
+class _ArchiveDeleteProjectCard extends StatefulWidget {
+  const _ArchiveDeleteProjectCard({required this.project});
+  final ProjectModel project;
+  @override
+  State<_ArchiveDeleteProjectCard> createState() => _ArchiveDeleteProjectCardState();
+}
+
+class _ArchiveDeleteProjectCardState extends State<_ArchiveDeleteProjectCard> {
+  bool _downloading = false;
+
+  Future<void> _download({bool zip = false}) async {
+    if (_downloading) return;
+    setState(() => _downloading = true);
+    try {
+      final bytes = await ApiService.downloadProjectArchive(widget.project.id, zip: zip);
+      final safe = widget.project.name
+          .replaceAll(RegExp(r'[^a-zA-Z0-9_-]+'), '_')
+          .replaceAll(RegExp(r'^_+|_+$'), '');
+      await saveAndShareBytes(
+        bytes: bytes,
+        filename: '${safe.isEmpty ? 'Project' : safe}_${zip ? 'Full_Backup.zip' : 'Complete_Archive.xlsx'}',
+        mimeType: zip ? 'application/zip' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        shareText: 'Project archive for ${widget.project.name}',
+      );
+    } catch (e) {
+      if (mounted) btToast(context, e.toString().replaceFirst('Exception: ', ''), error: true);
+    } finally {
+      if (mounted) setState(() => _downloading = false);
+    }
+  }
+
+  Future<void> _openDelete() async {
+    final deleted = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Bt.ground,
+      barrierColor: Bt.scrim,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(Bt.rSheet)),
+      ),
+      builder: (_) => _DeleteProjectSheet(project: widget.project),
+    );
+    if (deleted == true && mounted) {
+      final provider = context.read<ProjectProvider>();
+      await provider.load();
+      if (!mounted) return;
+      btToast(context, 'Project deleted. Financial records remain archived in Reports.');
+      Navigator.of(context).popUntil((r) => r.isFirst);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Bt.card,
+        borderRadius: BorderRadius.circular(Bt.rCard),
+        border: Border.all(color: Bt.red.withValues(alpha: 0.3)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'Export a complete multi-sheet Excel archive (BOQ, Timeline, Transactions, Cashflow, Splits, Tasks, Updates & Inventory). Deletion unlocks only after the project is marked Completed and the archive is downloaded.',
+            style: BtText.caption(context, color: Bt.ink2),
+          ),
+          const SizedBox(height: 12),
+          BtButton(
+            label: 'Download Full Excel (.xlsx)',
+            icon: Icons.table_view_outlined,
+            variant: BtButtonVariant.secondary,
+            loading: _downloading,
+            onPressed: _downloading ? null : _download,
+          ),
+          const SizedBox(height: 8),
+          BtButton(
+            label: 'Download Full Backup (.zip: Excel + Photos + JSON)',
+            variant: BtButtonVariant.secondary,
+            loading: _downloading,
+            onPressed: _downloading ? null : () => _download(zip: true),
+          ),
+          const SizedBox(height: 8),
+          BtButton(
+            label: 'Delete Project',
+            icon: Icons.delete_outline_rounded,
+            variant: BtButtonVariant.destructive,
+            small: true,
+            onPressed: _openDelete,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DeleteProjectSheet extends StatefulWidget {
+  const _DeleteProjectSheet({required this.project});
+  final ProjectModel project;
+  @override
+  State<_DeleteProjectSheet> createState() => _DeleteProjectSheetState();
+}
+
+class _DeleteProjectSheetState extends State<_DeleteProjectSheet> {
+  final _ctrl = TextEditingController();
+  bool _downloaded = false;
+  bool _downloading = false;
+  bool _deleting = false;
+  String? _error;
+
+  bool get _isCompleted =>
+      widget.project.archiveStatus == 'Completed';
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _download({bool zip = false}) async {
+    if (_downloading) return;
+    setState(() {
+      _downloading = true;
+      _error = null;
+    });
+    try {
+      final bytes = await ApiService.downloadProjectArchive(widget.project.id, zip: zip);
+      final safe = widget.project.name
+          .replaceAll(RegExp(r'[^a-zA-Z0-9_-]+'), '_')
+          .replaceAll(RegExp(r'^_+|_+$'), '');
+      await saveAndShareBytes(
+        bytes: bytes,
+        filename: '${safe.isEmpty ? 'Project' : safe}_${zip ? 'Full_Backup.zip' : 'Complete_Archive.xlsx'}',
+        mimeType: zip ? 'application/zip' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        shareText: 'Project archive for ${widget.project.name}',
+      );
+      if (mounted) setState(() => _downloaded = true);
+    } catch (e) {
+      if (mounted) {
+        setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+      }
+    } finally {
+      if (mounted) setState(() => _downloading = false);
+    }
+  }
+
+  Future<void> _confirmDelete() async {
+    if (!_isCompleted || !_downloaded || _deleting) return;
+    if (_ctrl.text != widget.project.name) {
+      setState(() => _error = 'Type the exact project name to confirm.');
+      return;
+    }
+    setState(() {
+      _deleting = true;
+      _error = null;
+    });
+    final err = await ApiService.deleteProjectWithError(widget.project.id);
+    if (!mounted) return;
+    if (err == null) {
+      Navigator.pop(context, true);
+    } else {
+      setState(() {
+        _deleting = false;
+        _error = err;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final nameMatch = _ctrl.text == widget.project.name;
+    return Padding(
+      padding: EdgeInsets.only(
+        left: 20,
+        right: 20,
+        top: 10,
+        bottom: MediaQuery.of(context).viewInsets.bottom + MediaQuery.of(context).padding.bottom + 18,
+      ),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                width: 38,
+                height: 5,
+                decoration: BoxDecoration(color: Bt.ink.withValues(alpha: .14), borderRadius: BorderRadius.circular(3)),
+              ),
+            ),
+            const SizedBox(height: 14),
+            Text('DELETE PROJECT', style: BtText.mono(context, size: 11, color: Bt.red)),
+            const SizedBox(height: 4),
+            Text(widget.project.name, style: BtText.d3(context)),
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: _isCompleted ? Bt.fill : Bt.amber.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(Bt.rTile),
+              ),
+              child: Text(
+                _isCompleted
+                    ? 'Removes this project from active Projects. Linked transactions, tasks, updates, and inventory stay safely archived in Reports.'
+                    : 'Only Completed projects can be deleted. Mark this project Completed first in Edit Project. You can still download the complete Excel archive now.',
+                style: BtText.caption(context, color: Bt.ink),
+              ),
+            ),
+            const SizedBox(height: 14),
+            BtButton(
+              label: _downloaded ? 'Re-download Full Excel (.xlsx)' : '1. Download Full Excel (.xlsx)',
+              icon: _downloaded ? Icons.check_circle_outline : Icons.table_view_outlined,
+              variant: BtButtonVariant.secondary,
+              loading: _downloading,
+              onPressed: _downloading ? null : _download,
+            ),
+            const SizedBox(height: 8),
+            BtButton(
+              label: 'Download Full Backup (.zip: Excel + Photos + JSON)',
+              variant: BtButtonVariant.secondary,
+              loading: _downloading,
+              onPressed: _downloading ? null : () => _download(zip: true),
+            ),
+            if (_isCompleted) ...[
+              const SizedBox(height: 14),
+              BtField(
+                label: '2. Type "${widget.project.name}" to confirm',
+                child: TextField(
+                  controller: _ctrl,
+                  enabled: _downloaded && !_deleting,
+                  onChanged: (_) => setState(() => _error = null),
+                  decoration: InputDecoration(hintText: widget.project.name),
+                ),
+              ),
+            ],
+            if (_error != null) ...[
+              const SizedBox(height: 10),
+              Text(_error!, style: BtText.caption(context, color: Bt.red, weight: FontWeight.w600)),
+            ],
+            const SizedBox(height: 18),
+            if (_isCompleted)
+              BtButton(
+                label: 'Delete Project',
+                icon: Icons.delete_outline_rounded,
+                variant: BtButtonVariant.destructive,
+                loading: _deleting,
+                onPressed: (!_downloaded || !nameMatch || _deleting) ? null : _confirmDelete,
+              )
+            else
+              BtButton(
+                label: 'Close',
+                variant: BtButtonVariant.secondary,
+                onPressed: () => Navigator.pop(context, false),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 Future<void> _showAddSubPhaseSheet(
   BuildContext context, {
   required String projectId,
@@ -4035,6 +4362,8 @@ class _DraftPhaseAct {
   _DraftPhaseAct({
     required this.base,
     required this.nameCtrl,
+    required this.qtyCtrl,
+    required this.unitCtrl,
     required this.matCtrl,
     required this.labCtrl,
     required this.equCtrl,
@@ -4042,6 +4371,8 @@ class _DraftPhaseAct {
   });
   final ProjectActivity base;
   final TextEditingController nameCtrl;
+  final TextEditingController qtyCtrl;
+  final TextEditingController unitCtrl;
   final TextEditingController matCtrl;
   final TextEditingController labCtrl;
   final TextEditingController equCtrl;
@@ -4049,6 +4380,8 @@ class _DraftPhaseAct {
 
   void dispose() {
     nameCtrl.dispose();
+    qtyCtrl.dispose();
+    unitCtrl.dispose();
     matCtrl.dispose();
     labCtrl.dispose();
     equCtrl.dispose();
@@ -4081,6 +4414,8 @@ class _EditPhaseSheetState extends State<_EditPhaseSheet> {
         _DraftPhaseAct(
           base: a,
           nameCtrl: TextEditingController(text: a.name),
+          qtyCtrl: TextEditingController(text: _fmtBud(a.qty)),
+          unitCtrl: TextEditingController(text: a.unit ?? ''),
           matCtrl: TextEditingController(text: _fmtBud(a.budgetMaterial)),
           labCtrl: TextEditingController(text: _fmtBud(a.budgetLabour)),
           equCtrl: TextEditingController(text: _fmtBud(a.budgetEquipment)),
@@ -4130,6 +4465,8 @@ class _EditPhaseSheetState extends State<_EditPhaseSheet> {
     final d = _DraftPhaseAct(
       base: newBase,
       nameCtrl: TextEditingController(text: trimmed),
+      qtyCtrl: TextEditingController(),
+      unitCtrl: TextEditingController(),
       matCtrl: TextEditingController(),
       labCtrl: TextEditingController(),
       equCtrl: TextEditingController(),
@@ -4173,6 +4510,8 @@ class _EditPhaseSheetState extends State<_EditPhaseSheet> {
           completed: d.completed,
           completedAt: d.completed ? (d.base.completedAt ?? DateTime.now()) : null,
           clearCompletedAt: !d.completed,
+          qty: double.tryParse(d.qtyCtrl.text.trim()) ?? 0.0,
+          unit: d.unitCtrl.text.trim(),
           budgetMaterial: double.tryParse(d.matCtrl.text) ?? 0.0,
           budgetLabour: double.tryParse(d.labCtrl.text) ?? 0.0,
           budgetEquipment: double.tryParse(d.equCtrl.text) ?? 0.0,
@@ -4340,6 +4679,33 @@ class _EditPhaseSheetState extends State<_EditPhaseSheet> {
                                 final removed = _acts.removeAt(idx);
                                 removed.dispose();
                               }),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: TextField(
+                                controller: d.qtyCtrl,
+                                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                                decoration: const InputDecoration(
+                                  isDense: true,
+                                  labelText: 'Qty',
+                                  hintText: '0',
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: TextField(
+                                controller: d.unitCtrl,
+                                decoration: const InputDecoration(
+                                  isDense: true,
+                                  labelText: 'Unit',
+                                  hintText: 'Cft, Sqft',
+                                ),
+                              ),
                             ),
                           ],
                         ),
@@ -4623,6 +4989,8 @@ class _EditActivitySheet extends StatefulWidget {
 class _EditActivitySheetState extends State<_EditActivitySheet> {
   late final TextEditingController _nameCtrl;
   late final TextEditingController _notesCtrl;
+  late final TextEditingController _qtyCtrl;
+  late final TextEditingController _unitCtrl;
   late final TextEditingController _matCtrl;
   late final TextEditingController _labCtrl;
   late final TextEditingController _equCtrl;
@@ -4646,6 +5014,8 @@ class _EditActivitySheetState extends State<_EditActivitySheet> {
     super.initState();
     _nameCtrl = TextEditingController(text: widget.activity.name);
     _notesCtrl = TextEditingController(text: widget.activity.notes ?? '');
+    _qtyCtrl = TextEditingController(text: _fmtBud(widget.activity.qty));
+    _unitCtrl = TextEditingController(text: widget.activity.unit ?? '');
     _matCtrl = TextEditingController(text: _fmtBud(widget.activity.budgetMaterial));
     _labCtrl = TextEditingController(text: _fmtBud(widget.activity.budgetLabour));
     _equCtrl = TextEditingController(text: _fmtBud(widget.activity.budgetEquipment));
@@ -4669,6 +5039,8 @@ class _EditActivitySheetState extends State<_EditActivitySheet> {
     }
     _nameCtrl.dispose();
     _notesCtrl.dispose();
+    _qtyCtrl.dispose();
+    _unitCtrl.dispose();
     _matCtrl.dispose();
     _labCtrl.dispose();
     _equCtrl.dispose();
@@ -4713,6 +5085,8 @@ class _EditActivitySheetState extends State<_EditActivitySheet> {
       completed: _completed,
       completedAt: _completed ? (_completedAt ?? DateTime.now()) : null,
       notes: _notesCtrl.text,
+      qty: double.tryParse(_qtyCtrl.text.trim()) ?? 0.0,
+      unit: _unitCtrl.text.trim(),
       budgetMaterial: double.tryParse(_matCtrl.text) ?? 0.0,
       budgetLabour: double.tryParse(_labCtrl.text) ?? 0.0,
       budgetEquipment: double.tryParse(_equCtrl.text) ?? 0.0,
@@ -4875,6 +5249,31 @@ class _EditActivitySheetState extends State<_EditActivitySheet> {
                 maxLines: 3,
                 decoration: const InputDecoration(hintText: 'Add completion notes or remarks...'),
               ),
+            ),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(
+                  child: BtField(
+                    label: 'Quantity',
+                    child: TextField(
+                      controller: _qtyCtrl,
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      decoration: const InputDecoration(hintText: 'e.g. 1200'),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: BtField(
+                    label: 'Unit',
+                    child: TextField(
+                      controller: _unitCtrl,
+                      decoration: const InputDecoration(hintText: 'Cft, Sqft, Nos'),
+                    ),
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: 14),
             BtField(
