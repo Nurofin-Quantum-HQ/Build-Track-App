@@ -14,7 +14,7 @@
       },
       "oauth_client": [
         {
-          "client_id": "715728014325-olt9thj00o98pp6pi7g0rl4lsgc17snv.apps.googleusercontent.com",
+          "client_id": "715728014325-8vk3f01l9ajpqcb139ceuj97vmojn90s.apps.googleusercontent.com",
           "client_type": 3
         }
       ],
@@ -27,7 +27,7 @@
         "appinvite_service": {
           "other_platform_oauth_client": [
             {
-              "client_id": "715728014325-olt9thj00o98pp6pi7g0rl4lsgc17snv.apps.googleusercontent.com",
+              "client_id": "715728014325-8vk3f01l9ajpqcb139ceuj97vmojn90s.apps.googleusercontent.com",
               "client_type": 3
             },
             {
@@ -50,7 +50,23 @@
       },
       "oauth_client": [
         {
-          "client_id": "715728014325-olt9thj00o98pp6pi7g0rl4lsgc17snv.apps.googleusercontent.com",
+          "client_id": "715728014325-ek5a6m9mgru9mbn9rkt97h8sntdeggfe.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.nurofin.buildtrack",
+            "certificate_hash": "f7d4afebaddaeb218dc2c8d9db6501455a0a64d5"
+          }
+        },
+        {
+          "client_id": "715728014325-ij2tvvpmadq0fu3rop0sj841iagn8n5t.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.nurofin.buildtrack",
+            "certificate_hash": "3d91c48414a47b466152eb1bc66b8244a9ce99a3"
+          }
+        },
+        {
+          "client_id": "715728014325-8vk3f01l9ajpqcb139ceuj97vmojn90s.apps.googleusercontent.com",
           "client_type": 3
         }
       ],
@@ -63,7 +79,7 @@
         "appinvite_service": {
           "other_platform_oauth_client": [
             {
-              "client_id": "715728014325-olt9thj00o98pp6pi7g0rl4lsgc17snv.apps.googleusercontent.com",
+              "client_id": "715728014325-8vk3f01l9ajpqcb139ceuj97vmojn90s.apps.googleusercontent.com",
               "client_type": 3
             },
             {
