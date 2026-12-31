@@ -39,6 +39,7 @@ dependencies:
   sensors_plus: ^7.1.1
   package_info_plus: ^9.0.1
   device_info_plus: ^12.4.0
+  google_sign_in: 6.2.1
 
 dev_dependencies:
   flutter_test:

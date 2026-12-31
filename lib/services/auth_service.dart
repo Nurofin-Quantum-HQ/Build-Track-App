@@ -1,7 +1,11 @@
 import 'dart:convert';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:buildtrack_mobile/config/api_config.dart';
 import 'package:buildtrack_mobile/controller/user_session.dart';
 import 'package:buildtrack_mobile/services/api_service.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:buildtrack_mobile/config/navigator_key.dart';
@@ -31,6 +35,46 @@ class AuthService {
   /// so [handleUnauthorized] ignores them. It also makes a real expiry show
   /// its alert once, not once per concurrent 401.
   static bool _sessionEnded = false;
+  static GoogleSignIn _createGoogleSignIn() {
+    return GoogleSignIn(
+      scopes: const ['email', 'profile'],
+      clientId: kIsWeb ? ApiConfig.googleServerClientId : null,
+      serverClientId: kIsWeb ? null : ApiConfig.googleServerClientId,
+    );
+  }
+
+  static Future<Map<String, dynamic>> _persistAuthSuccess(
+    Map<String, dynamic> data, {
+    String? fallbackEmail,
+  }) async {
+    final token = data['token'];
+    final Map<String, dynamic> user = Map<String, dynamic>.from(
+      data['user'] ?? {},
+    );
+    if (token == null) {
+      throw Exception('Token not found in login response');
+    }
+    await _secure.write(key: _kTokenKey, value: token.toString()); // [BT-SEC-05]
+    _sessionEnded = false;
+    final prefs = await SharedPreferences.getInstance();
+    final roleStr = user['role']?.toString() ?? 'Mason';
+    final emailToCache =
+        user['email']?.toString().trim().isNotEmpty == true
+            ? user['email'].toString().trim()
+            : (fallbackEmail ?? '').trim();
+    await prefs.setString('user_role', roleStr);
+    if (emailToCache.isNotEmpty) {
+      await prefs.setString('cached_email', emailToCache); // Cache the email for auto-fill
+    }
+    await UserSession.fromLoginResponse(user);
+    debugPrint(
+      '[AuthService] Login OK — role=$roleStr '
+      'projectId=${UserSession.projectId} '
+      'permissions=${UserSession.permissions}',
+    );
+    return data;
+  }
+
   static Future<Map<String, dynamic>?> login(
     String email,
     String password,
@@ -42,26 +86,10 @@ class AuthService {
       });
       final data = jsonDecode(response.body);
       if (response.statusCode == 200) {
-        final token = data['token'];
-        final Map<String, dynamic> user = Map<String, dynamic>.from(
-          data['user'] ?? {},
+        return await _persistAuthSuccess(
+          Map<String, dynamic>.from(data as Map),
+          fallbackEmail: email,
         );
-        if (token == null) {
-          throw Exception('Token not found in login response');
-        }
-        await _secure.write(key: _kTokenKey, value: token); // [BT-SEC-05]
-        _sessionEnded = false;
-        final prefs = await SharedPreferences.getInstance();
-        final roleStr = user['role']?.toString() ?? 'Mason';
-        await prefs.setString('user_role', roleStr);
-        await prefs.setString('cached_email', email); // Cache the email for auto-fill
-        await UserSession.fromLoginResponse(user);
-        debugPrint(
-          '[AuthService] Login OK — role=$roleStr '
-          'projectId=${UserSession.projectId} '
-          'permissions=${UserSession.permissions}',
-        );
-        return data;
       } else {
         final message = data is Map && data.containsKey('message')
             ? data['message'].toString()
@@ -70,6 +98,71 @@ class AuthService {
       }
     } catch (e) {
       debugPrint('[AuthService] Login error: $e');
+      rethrow;
+    }
+  }
+
+  /// Signs in via native Google Sign-In and exchanges the Google ID token for
+  /// a BuildTrack JWT via `POST /auth/google/mobile`.
+  /// Returns `null` if the user cancels the Google account picker.
+  static Future<Map<String, dynamic>?> loginWithGoogle() async {
+    try {
+      final googleSignIn = _createGoogleSignIn();
+      final account = await googleSignIn.signIn();
+      if (account == null) return null;
+
+      final auth = await account.authentication;
+      final idToken = auth.idToken;
+      if (idToken == null || idToken.isEmpty) {
+        throw Exception(
+          'Google sign-in did not return an ID token. Please check OAuth configuration.',
+        );
+      }
+
+      // Direct HTTP call (not ApiService.post): a 401 from token verification
+      // must surface the server's message instead of triggering session-expired logout.
+      final response = await http
+          .post(
+            Uri.parse('${ApiService.baseUrl}/auth/google/mobile'),
+            headers: const {'Content-Type': 'application/json'},
+            body: jsonEncode({'idToken': idToken}),
+          )
+          .timeout(const Duration(seconds: 30));
+
+      Map<String, dynamic>? data;
+      try {
+        final decoded = jsonDecode(response.body);
+        if (decoded is Map) {
+          data = Map<String, dynamic>.from(decoded);
+        }
+      } catch (_) {}
+
+      if (response.statusCode == 200 && data != null) {
+        return await _persistAuthSuccess(data, fallbackEmail: account.email);
+      }
+      if (response.statusCode == 404) {
+        throw Exception(
+          'Google sign-in is not available on this server yet. Please update the backend.',
+        );
+      }
+      final message = data != null && data['message'] != null
+          ? data['message'].toString()
+          : 'Google sign-in failed (${response.statusCode})';
+      throw Exception(message);
+    } on PlatformException catch (e) {
+      debugPrint('[AuthService] Google PlatformException: ${e.code} ${e.message}');
+      if (e.code == 'sign_in_canceled') return null;
+      if (e.code == 'network_error') {
+        throw Exception("Can't reach Google. Check your connection and try again.");
+      }
+      if (e.code == 'sign_in_failed' && (e.message?.contains('10:') == true || e.message?.contains('ApiException: 10') == true)) {
+        throw Exception(
+          'Google sign-in is not configured for this app signature yet (SHA-1 / OAuth client).',
+        );
+      }
+      throw Exception(e.message?.isNotEmpty == true ? e.message! : 'Google sign-in failed.');
+    } catch (e) {
+      debugPrint('[AuthService] Google login error: $e');
       rethrow;
     }
   }
@@ -93,6 +186,10 @@ class AuthService {
     // Stop pushes for this account on this device (needs the JWT, so before
     // it is deleted). Time-boxed; never throws.
     await PushNotificationService.unregister();
+    // Sign out of Google Sign-In so the user can choose a different Google account next time.
+    try {
+      await _createGoogleSignIn().signOut();
+    } catch (_) {}
     // [BT-SEC-VAPT WBC-11] Tell the server (clears the web cookie; best effort, time-boxed, never
     // throws). Plain http on purpose: ApiService would treat a 401 as another session expiry.
     // Real token revocation needs a backend change, see CROSS-FILE-REQUESTS.md.
