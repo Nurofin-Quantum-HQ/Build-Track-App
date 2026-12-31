@@ -23,6 +23,7 @@ import 'package:buildtrack_mobile/controller/nav_controller.dart';
 import 'package:buildtrack_mobile/screen/dashboard/notifications_bell.dart';
 import 'package:buildtrack_mobile/controller/subscription_provider.dart';
 import 'package:buildtrack_mobile/common/widgets/subscription_notice_dialog.dart';
+import 'package:buildtrack_mobile/common/widgets/password_expiry_notice.dart';
 
 String relativeTimeLabel(DateTime date) {
   final now = DateTime.now();
@@ -135,6 +136,16 @@ class _HomeScreenContentState extends State<_HomeScreenContent> {
 
   bool _tourChecked = false;
   bool _subscriptionNoticeChecked = false;
+  bool _pwExpiryChecked = false;
+
+  void _checkPasswordExpiry() {
+    if (_pwExpiryChecked) return;
+    _pwExpiryChecked = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      PasswordExpiryCoordinator.maybeShow(context);
+    });
+  }
 
   void _checkSubscriptionNotice(
     ProjectProvider projects,
@@ -322,6 +333,7 @@ class _HomeScreenContentState extends State<_HomeScreenContent> {
     final subscriptionProvider = context.watch<SubscriptionProvider>();
     _checkTour(projectProvider);
     _checkSubscriptionNotice(projectProvider, subscriptionProvider);
+    _checkPasswordExpiry();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) context.read<NavController>().markCurrent('/home');
     });
@@ -330,6 +342,7 @@ class _HomeScreenContentState extends State<_HomeScreenContent> {
       backgroundColor: Bt.ground,
       body: Column(
         children: [
+          const PasswordExpiryBanner(),
           const SubscriptionStatusBanner(),
           Expanded(
             child: UserSession.isAdmin

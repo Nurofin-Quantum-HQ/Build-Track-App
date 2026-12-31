@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:buildtrack_mobile/config/api_config.dart';
+import 'package:buildtrack_mobile/controller/user_session.dart';
 import 'package:buildtrack_mobile/design/design.dart';
 import 'package:buildtrack_mobile/services/auth_service.dart';
 import 'package:flutter/material.dart';
@@ -8,16 +9,59 @@ import 'package:http/http.dart' as http;
 
 /// Account › Change Password: current + new + confirm →
 /// `PUT /auth/change-password {currentPassword, newPassword}` (authRoutes.js).
-/// The server keeps the session valid (no tokenVersion bump), so the user
-/// stays signed in. Before, this row opened the e-mail reset flow.
-Future<void> showChangePasswordSheet(BuildContext context) async {
-  final changed = await showBtSheet<bool>(
-    context,
-    title: 'Change password',
-    subtitle: 'You stay signed in on this phone.',
-    builder: (ctx) => const _ChangePasswordForm(),
-  );
+/// Saves the fresh token returned by the server so this device stays signed in
+/// while older/other sessions are invalidated.
+Future<bool> showChangePasswordSheet(BuildContext context, {bool required = false}) async {
+  bool? changed;
+  if (required) {
+    changed = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      isDismissible: false,
+      enableDrag: false,
+      backgroundColor: Bt.ground,
+      barrierColor: Bt.scrim,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(Bt.rSheet)),
+      ),
+      builder: (ctx) => PopScope(
+        canPop: false,
+        child: Padding(
+          padding: EdgeInsets.only(
+            left: 20,
+            right: 20,
+            top: 20,
+            bottom: MediaQuery.of(ctx).viewInsets.bottom + MediaQuery.of(ctx).padding.bottom + 20,
+          ),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text('Update your password to continue', style: BtText.d3(ctx)),
+                const SizedBox(height: 4),
+                Text(
+                  "It's been over 6 months. You'll stay signed in on this phone.",
+                  style: BtText.caption(ctx, color: Bt.ink2),
+                ),
+                const SizedBox(height: 16),
+                const _ChangePasswordForm(),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  } else {
+    changed = await showBtSheet<bool>(
+      context,
+      title: 'Change password',
+      subtitle: 'You stay signed in on this phone.',
+      builder: (ctx) => const _ChangePasswordForm(),
+    );
+  }
   if (changed == true && context.mounted) btToast(context, 'Password changed');
+  return changed == true;
 }
 
 /// Same minimum as the server's reset-password rule (8+).
@@ -93,12 +137,26 @@ class _ChangePasswordFormState extends State<_ChangePasswordForm> {
       return;
     }
     String message = '';
+    Map<String, dynamic>? parsed;
     try {
       final body = jsonDecode(res.body);
-      if (body is Map && body['message'] != null) message = body['message'].toString();
+      if (body is Map) {
+        parsed = Map<String, dynamic>.from(body);
+        if (body['message'] != null) message = body['message'].toString();
+      }
     } catch (_) {}
     if (res.statusCode == 200) {
-      Navigator.of(context).pop(true);
+      final freshToken = parsed?['token']?.toString() ?? '';
+      if (freshToken.isNotEmpty) {
+        await AuthService.updateStoredToken(freshToken);
+      }
+      final updatedUser = parsed?['user'];
+      if (updatedUser is Map && updatedUser['passwordExpiry'] is Map) {
+        UserSession.setPasswordExpiry(Map<String, dynamic>.from(updatedUser['passwordExpiry'] as Map));
+      } else {
+        UserSession.setPasswordExpiry({'status': 'ok', 'mustChange': false, 'exempt': false});
+      }
+      if (mounted) Navigator.of(context).pop(true);
       return;
     }
     if (message.toLowerCase().contains('current password')) {
@@ -114,7 +172,14 @@ class _ChangePasswordFormState extends State<_ChangePasswordForm> {
     btToast(context, message.isNotEmpty ? message : "Couldn't change password — try again.", error: true);
   }
 
-  Widget _field(String label, TextEditingController c, String? error, {TextInputAction action = TextInputAction.next, String? hint}) {
+  Widget _field(
+    String label,
+    TextEditingController c,
+    String? error, {
+    TextInputAction action = TextInputAction.next,
+    String? hint,
+    Iterable<String>? autofillHints,
+  }) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
       child: BtField(
@@ -125,6 +190,7 @@ class _ChangePasswordFormState extends State<_ChangePasswordForm> {
           obscureText: _obscure,
           enableSuggestions: false,
           autocorrect: false,
+          autofillHints: autofillHints,
           textInputAction: action,
           onSubmitted: action == TextInputAction.done ? (_) => _submit() : null,
           style: BtText.body(context),
@@ -144,12 +210,14 @@ class _ChangePasswordFormState extends State<_ChangePasswordForm> {
 
   @override
   Widget build(BuildContext context) {
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      _field('Current password', _current, _currentError),
-      _field('New password', _next, _nextError, hint: 'At least $_minLength characters'),
-      _field('Confirm new password', _confirm, _confirmError, action: TextInputAction.done),
-      const SizedBox(height: 4),
-      BtButton(label: 'Change password', loading: _saving, onPressed: _saving ? null : _submit),
-    ]);
+    return AutofillGroup(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        _field('Current password', _current, _currentError, autofillHints: const [AutofillHints.password]),
+        _field('New password', _next, _nextError, hint: 'At least $_minLength characters', autofillHints: const [AutofillHints.newPassword]),
+        _field('Confirm new password', _confirm, _confirmError, action: TextInputAction.done, autofillHints: const [AutofillHints.newPassword]),
+        const SizedBox(height: 4),
+        BtButton(label: 'Change password', loading: _saving, onPressed: _saving ? null : _submit),
+      ]),
+    );
   }
 }

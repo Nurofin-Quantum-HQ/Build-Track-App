@@ -26,6 +26,13 @@ class UserSession extends ChangeNotifier {
   static bool _hasViewedReports = false;
   static bool _globalTourActive = false;
   static bool _appTourPrompted = false;
+  static Map<String, dynamic>? _passwordExpiry;
+  static Map<String, dynamic>? get passwordExpiry => _passwordExpiry;
+  static void setPasswordExpiry(Map<String, dynamic>? expiry) {
+    _passwordExpiry = expiry;
+    _persist();
+    _instance.notifyListeners();
+  }
 
   static List<String> _projectIds = [];
   static String get projectId =>
@@ -319,6 +326,11 @@ class UserSession extends ChangeNotifier {
     _companyName = user['companyName']?.toString() ?? '';
     _companyFontStyle = user['companyFontStyle']?.toString() ?? 'Inter';
     _companyLogo = user['companyLogo']?.toString();
+    if (user['passwordExpiry'] is Map) {
+      _passwordExpiry = Map<String, dynamic>.from(user['passwordExpiry'] as Map);
+    } else if (!sameUser) {
+      _passwordExpiry = null;
+    }
     _initialized = true;
     await _persist();
     _instance.notifyListeners();
@@ -376,6 +388,11 @@ class UserSession extends ChangeNotifier {
       } else {
         _visitedModules = [];
       }
+      if (data['passwordExpiry'] is Map) {
+        _passwordExpiry = Map<String, dynamic>.from(data['passwordExpiry'] as Map);
+      } else {
+        _passwordExpiry = null;
+      }
       _initialized = true;
       _instance.notifyListeners();
       debugPrint(
@@ -406,6 +423,7 @@ class UserSession extends ChangeNotifier {
     _globalTourActive = false;
     _appTourPrompted = false;
     _visitedModules = [];
+    _passwordExpiry = null;
     _initialized = false;
     final prefs = await SharedPreferences.getInstance();
     final cachedEmail = prefs.getString('cached_email');
@@ -558,6 +576,7 @@ class UserSession extends ChangeNotifier {
           'appTourPrompted': _appTourPrompted,
           'visitedModules': _visitedModules,
           'profilePhoto': _profilePhoto,
+          if (_passwordExpiry != null) 'passwordExpiry': _passwordExpiry,
         }),
       );
     } catch (e) {

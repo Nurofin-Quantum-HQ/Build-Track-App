@@ -186,6 +186,12 @@ class AuthService {
     return false;
   }
 
+  static Future<void> updateStoredToken(String token) async {
+    if (token.isEmpty) return;
+    await _secure.write(key: _kTokenKey, value: token);
+    _sessionEnded = false;
+  }
+
   static Future<String?> getToken() async {
     // [BT-SEC-05] Prefer secure storage. One-time migration: if a token from a
     // previous app version is still in SharedPreferences, move it into secure
